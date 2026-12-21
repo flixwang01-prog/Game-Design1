@@ -1,7 +1,8 @@
 /* ==========================================================================
-   GALEFALCON: SKY-CHASM — Pure 2D Pixel-Slice Stacking Engine (Zero 3D Engine)
-   All aircraft, bosses, turrets, pine trees, monoliths, arches & towers are
-   procedurally sculpted into stacked 2D pixel slices with sunlit shading.
+   GALEFALCON: SKY-CHASM — v2 High-Craft 2D Pixel-Slice Stacking Engine
+   Zero 3D engine — crisp 1px dark silhouette outlines, 26-slice futuristic
+   ducted-fan tiltrotor gunship, armored ground tanks, crystal sakura trees,
+   glacier conifers, bioluminescent flora, bio-domes, and orbital structures.
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -51,8 +52,30 @@
     }
   }
 
-  // Helper to build a pre-baked array of slice canvases + flash-white silhouette slices
-  function buildStack(w, h, numSlices, drawSliceFn) {
+  function ellipsePx(ctx, cx, cy, rx, ry, color) {
+    ctx.fillStyle = color;
+    const minX = Math.floor(cx - rx);
+    const maxX = Math.ceil(cx + rx);
+    const minY = Math.floor(cy - ry);
+    const maxY = Math.ceil(cy + ry);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const nx = (x - cx) / rx;
+        const ny = (y - cy) / ry;
+        if (nx * nx + ny * ny <= 1) {
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+  }
+
+  // Pre-allocated tiny offscreen buffers for crisp zero-zebra-stripe outer 1px silhouette outlines!
+  const _comp = makeCanvas(160, 180);
+  const _sil = makeCanvas(160, 180);
+
+  function buildStack(w, h, numSlices, drawSliceFn, opts = {}) {
+    const useOutline = opts.outline !== false;
+    const outlineHex = opts.outlineHex || '#141d2e';
     const slices = [];
     const flashSlices = [];
     const shadow = makeCanvas(w, h);
@@ -60,542 +83,860 @@
     for (let z = 0; z < numSlices; z++) {
       const { c, ctx } = makeCanvas(w, h);
       const t = numSlices > 1 ? z / (numSlices - 1) : 1;
-      // Vertical ambient occlusion + sunlit upper highlight
-      const light = 0.62 + t * 0.48;
+      // Rich sunlit ambient gradient from deep underside to bright top rim
+      const light = 0.62 + Math.pow(t, 0.85) * 0.50;
       drawSliceFn(ctx, z, numSlices, light, w / 2, h / 2);
-      slices.push(c);
 
-      // Accumulate crisp shadow silhouette
+      slices.push(c);
       shadow.ctx.drawImage(c, 0, 0);
 
-      // White hit-flash version
       const fl = makeCanvas(w, h);
       fl.ctx.drawImage(c, 0, 0);
       fl.ctx.globalCompositeOperation = 'source-in';
-      fl.ctx.fillStyle = '#fff5dc';
+      fl.ctx.fillStyle = '#fff8e2';
       fl.ctx.fillRect(0, 0, w, h);
       flashSlices.push(fl.c);
     }
 
-    // Tint shadow silhouette into cool deep slate
     shadow.ctx.globalCompositeOperation = 'source-in';
-    shadow.ctx.fillStyle = '#0d1626';
+    shadow.ctx.fillStyle = '#0c1626';
     shadow.ctx.fillRect(0, 0, w, h);
 
-    return { w, h, slices, flashSlices, shadow: shadow.c };
+    return { w, h, slices, flashSlices, shadow: shadow.c, outline: useOutline, outlineHex };
   }
 
   /* ------------------------------------------------------------------------
-     1. PLAYER: "岚隼-IX" (GALEFALCON-IX) Twin-Tiltrotor Gunship
-        Nose points RIGHT (+X) in local sprite space so angle=0 faces East.
+     1. PLAYER: "岚隼-X" (GALEFALCON-X) Futuristic Twin-Ducted Tiltrotor Gunship
+        64x64 high-craft canvas, 24 stacked pixel slices + 1px dark silhouette!
+        Nose points RIGHT (+X).
      ------------------------------------------------------------------------ */
   function createGalefalconBody() {
-    // 46x46 canvas, 18 vertical pixel slices
-    return buildStack(46, 46, 18, (ctx, z, total, light, cx, cy) => {
-      const hull = shadeColor('#d9d0bd', light);       // Warm ivory-titanium armor
-      const hullDark = shadeColor('#495970', light);   // Deep alpine slate
-      const trim = shadeColor('#df5431', light);       // Bold vermilion squadron stripe
-      const brass = shadeColor('#d7a247', light);      // Burnished brass accents
-      const gun = shadeColor('#2b3648', light);        // Gunmetal
-      const glass = z >= 12 ? '#98f1f5' : '#43b3c4';   // Cockpit cyan-teal glass
+    return buildStack(64, 64, 24, (ctx, z, total, light, cx, cy) => {
+      const dark = shadeColor('#2b3340', light);        // Stealth carbon-slate
+      const armor = shadeColor('#555f6e', light);       // Tactical gunmetal
+      const olive = shadeColor('#6b7265', light);       // Military titanium-sage
+      const ceramic = shadeColor('#d9d4c4', light);     // Future white-ceramic plating
+      const vermilion = shadeColor('#f05629', light);   // Bold safety-vermilion accent
+      const glowCyan = z >= 16 ? '#a8fbff' : '#42d9eb'; // Cyber cockpit glass
+      const brass = shadeColor('#dfa53f', light);
 
-      // Lower chin turret & belly cargo bay (slices 0..5)
-      if (z >= 0 && z <= 4) {
-        px(ctx, cx - 10, cy - 4, 21, 8, hullDark);
-        px(ctx, cx + 10, cy - 2, 7, 4, gun); // Chin autocannon barrels
-        if (z === 2) {
-          px(ctx, cx + 16, cy - 2, 4, 1, '#92a4bd');
-          px(ctx, cx + 16, cy + 1, 4, 1, '#92a4bd');
+      // Slices 0..5: Underslung electro-optical turret + twin rotary autocannon + belly keel
+      if (z >= 0 && z <= 5) {
+        px(ctx, cx - 12, cy - 5, 26, 10, dark);
+        px(ctx, cx + 14, cy - 3, 7, 6, armor);
+        // Twin protruding chin rotary rail-barrels
+        if (z >= 2 && z <= 4) {
+          px(ctx, cx + 20, cy - 2, 7, 1, '#9fb0c4');
+          px(ctx, cx + 20, cy + 1, 7, 1, '#9fb0c4');
+          px(ctx, cx + 25, cy - 2, 2, 1, '#ff7d3d');
+          px(ctx, cx + 25, cy + 1, 2, 1, '#ff7d3d');
+        }
+        // Glowing emerald electro-optical targeting pod under nose
+        if (z === 4 || z === 5) {
+          px(ctx, cx + 17, cy - 2, 3, 4, '#24303e');
+          px(ctx, cx + 19, cy - 1, 2, 2, '#5effb8');
         }
       }
 
-      // Main armored fuselage (slices 3..12)
-      if (z >= 3 && z <= 12) {
-        const taper = z >= 10 ? 1 : 0;
-        px(ctx, cx - 14 + taper, cy - 5 + taper, 29 - taper * 2, 10 - taper * 2, hull);
-        // Sculpted nose cone
-        px(ctx, cx + 12, cy - 4 + taper, 6 - taper, 8 - taper * 2, hull);
-        px(ctx, cx + 17, cy - 2, 3 - taper, 4, z >= 7 ? trim : hullDark);
-        // Vermilion racing stripe down the flanks
-        if (z >= 7 && z <= 10) {
-          px(ctx, cx - 10, cy - 5, 18, 1, trim);
-          px(ctx, cx - 10, cy + 4, 18, 1, trim);
-        }
-        // Exhaust port rear glow
-        if (z >= 5 && z <= 9) {
-          px(ctx, cx - 16, cy - 3, 2, 6, '#232f40');
-          px(ctx, cx - 15, cy - 2, 1, 4, '#ff9847');
+      // Slices 4..8: Underslung multi-tube micro-missile pods (orange warhead tips!)
+      if (z >= 4 && z <= 8) {
+        for (const side of [-1, 1]) {
+          const py = cy + side * 12 - 2;
+          px(ctx, cx - 2, py, 10, 5, dark);
+          px(ctx, cx + 1, py + 1, 6, 3, armor);
+          // Glowing orange warhead nose dots
+          if (z === 5 || z === 7) {
+            px(ctx, cx + 8, py + 1, 1, 1, '#ff9838');
+            px(ctx, cx + 8, py + 3, 1, 1, '#ff9838');
+          }
         }
       }
 
-      // Swept heavy main wings + missile hardpoints (slices 6..10)
-      if (z >= 6 && z <= 10) {
-        const wingW = z === 8 ? 10 : 8;
-        const span = z >= 7 && z <= 9 ? 17 : 15;
-        // Wing main spar
-        px(ctx, cx - 4, cy - span, wingW, span * 2, hull);
-        // Swept leading edge trim
-        px(ctx, cx + wingW - 5, cy - span + 1, 2, span * 2 - 2, trim);
-        // Inner dark louver vents
-        px(ctx, cx - 3, cy - 11, 4, 4, hullDark);
-        px(ctx, cx - 3, cy + 7, 4, 4, hullDark);
-        // Wingtip brass tilt-ring mounts
-        px(ctx, cx - 1, cy - span - 1, 5, 3, brass);
-        px(ctx, cx - 1, cy + span - 2, 5, 3, brass);
-      }
-
-      // Missile pods slung under wings (slices 4..6)
-      if (z >= 4 && z <= 6) {
-        px(ctx, cx - 2, cy - 11, 7, 3, gun);
-        px(ctx, cx - 2, cy + 8, 7, 3, gun);
-        px(ctx, cx + 5, cy - 10, 1, 1, '#ff6e42');
-        px(ctx, cx + 5, cy + 9, 1, 1, '#ff6e42');
-      }
-
-      // Armored cockpit canopy (slices 9..14)
-      if (z >= 9 && z <= 14) {
-        const w = 13 - (z - 9) * 1.4;
-        const h = Math.max(2, 7 - (z - 9));
-        px(ctx, cx + 2, cy - h / 2, w, h, glass);
-        // Canopy dark frame ribs
-        px(ctx, cx + 6, cy - h / 2, 1, h, hullDark);
-        // Specular sunlit glint on top
-        if (z >= 13) {
-          px(ctx, cx + 4, cy - 1, 4, 1, '#ffffff');
+      // Slices 5..15: Main angular stealth-composite fuselage
+      if (z >= 5 && z <= 15) {
+        const taper = z >= 12 ? (z - 11) : 0;
+        const bodyH = Math.max(6, 14 - taper);
+        px(ctx, cx - 18 + taper, cy - bodyH / 2, 36 - taper * 2, bodyH, z >= 10 ? olive : armor);
+        // Ceramic upper shoulder plating
+        if (z >= 9 && z <= 14) {
+          px(ctx, cx - 13, cy - bodyH / 2 + 1, 26 - taper, bodyH - 2, ceramic);
+          px(ctx, cx - 9, cy - bodyH / 2 + 2, 18 - taper, bodyH - 4, olive);
+        }
+        // Sculpted angular stealth nose prow
+        px(ctx, cx + 15, cy - 4 + Math.floor(taper * 0.5), 7 - Math.floor(taper * 0.6), Math.max(2, 8 - taper), dark);
+        if (z >= 7 && z <= 11) {
+          px(ctx, cx + 19, cy - 2, 4, 4, ceramic);
+          px(ctx, cx + 22, cy - 1, 2, 2, vermilion);
+        }
+        // Flank vermilion squadron stripes & heat-sink louvers
+        if (z >= 9 && z <= 13) {
+          px(ctx, cx - 14, cy - Math.floor(bodyH / 2), 18, 2, vermilion);
+          px(ctx, cx - 14, cy + Math.floor(bodyH / 2) - 2, 18, 2, vermilion);
+          // Dark louvered intake vents
+          for (let lx = -10; lx <= 2; lx += 3) {
+            px(ctx, cx + lx, cy - 3, 1, 6, dark);
+          }
+        }
+        // Rear vector exhaust bay
+        if (z >= 7 && z <= 12) {
+          px(ctx, cx - 20, cy - 4, 3, 8, '#1b2330');
+          px(ctx, cx - 19, cy - 2, 2, 4, '#5ae8ff');
         }
       }
 
-      // Dorsal spine turbine ridge (slices 12..16)
-      if (z >= 12 && z <= 16) {
-        px(ctx, cx - 11, cy - 3, 12, 6, hullDark);
-        px(ctx, cx - 9, cy - 2, 9, 4, hull);
-        if (z === 15 || z === 16) {
-          px(ctx, cx - 7, cy - 1, 6, 2, brass);
+      // Slices 8..13: Swept heavy gull wings with ceramic bands & titanium wingtip yokes
+      if (z >= 8 && z <= 13) {
+        const span = z >= 9 && z <= 11 ? 21 : 18;
+        const chord = z === 10 || z === 11 ? 11 : 9;
+        // Main swept wing box
+        px(ctx, cx - 5, cy - span, chord, span * 2, armor);
+        px(ctx, cx - 4, cy - span + 1, chord - 2, span * 2 - 2, olive);
+        // Forward ceramic & vermilion leading edge strips
+        px(ctx, cx + chord - 6, cy - span + 1, 2, span * 2 - 2, ceramic);
+        px(ctx, cx + chord - 8, cy - span + 2, 2, span * 2 - 4, vermilion);
+        // Tactical white star / chevron marking on mid-wing
+        if (z === 12) {
+          px(ctx, cx - 1, cy - 13, 3, 3, '#f6f1e3');
+          px(ctx, cx - 1, cy + 10, 3, 3, '#f6f1e3');
+        }
+        // Heavy brass/titanium tilt-axle yokes at wingtips
+        px(ctx, cx - 2, cy - span - 2, 6, 4, brass);
+        px(ctx, cx - 2, cy + span - 2, 6, 4, brass);
+      }
+
+      // Slices 12..19: Futuristic armored bubble cyber-cockpit canopy!
+      if (z >= 12 && z <= 19) {
+        const t = (z - 12) / 7;
+        const rx = Math.max(2.5, 8.5 - t * 4.5);
+        const ry = Math.max(2, 5.2 - t * 2.8);
+        ellipsePx(ctx, cx + 8, cy, rx, ry, glowCyan);
+        // Dark stealth canopy bow frame
+        if (z <= 16) {
+          px(ctx, cx + 10, cy - ry, 1, ry * 2, dark);
+          px(ctx, cx + 5, cy - ry, 1, ry * 2, dark);
+        }
+        // Crisp bright sunlit specular highlight arc on dome
+        if (z >= 16) {
+          px(ctx, cx + 7, cy - 1, Math.max(2, rx * 0.7), 2, '#e6ffff');
+        }
+        if (z === 19) {
+          px(ctx, cx + 8, cy - 1, 3, 1, '#ffffff');
         }
       }
 
-      // Twin canted V-Tail stabilizers (slices 8..17)
-      if (z >= 8 && z <= 17) {
-        const spread = 4 + Math.floor((z - 8) * 0.65);
-        px(ctx, cx - 19, cy - spread - 1, 6, 2, hull);
-        px(ctx, cx - 19, cy + spread - 1, 6, 2, hull);
-        if (z >= 14) {
-          px(ctx, cx - 20, cy - spread - 1, 3, 2, trim);
-          px(ctx, cx - 20, cy + spread - 1, 3, 2, trim);
+      // Slices 15..20: Dorsal turbine spine & cooling louvers
+      if (z >= 15 && z <= 20) {
+        const w = 16 - (z - 15) * 1.5;
+        const h = Math.max(3, 8 - (z - 15));
+        px(ctx, cx - 13, cy - h / 2, w, h, z >= 18 ? ceramic : armor);
+        if (z === 17 || z === 18) {
+          for (let lx = -11; lx <= -3; lx += 3) {
+            px(ctx, cx + lx, cy - 2, 1, 4, dark);
+          }
+        }
+        if (z === 20) {
+          px(ctx, cx - 10, cy - 1, 8, 2, vermilion);
+        }
+      }
+
+      // Slices 11..23: Dramatic high-canted stealth Twin V-Tail fins with bold orange spine!
+      if (z >= 11 && z <= 23) {
+        const lift = z - 11;
+        const spread = 4 + Math.floor(lift * 0.72);
+        const tailX = cx - 22 - Math.floor(lift * 0.28);
+        const finLen = Math.max(4, 9 - Math.floor(lift * 0.25));
+        px(ctx, tailX, cy - spread - 1, finLen, 3, dark);
+        px(ctx, tailX, cy + spread - 2, finLen, 3, dark);
+        // Bold safety-vermilion leading edge & bright ceramic tip
+        px(ctx, tailX + finLen - 3, cy - spread - 1, 3, 3, vermilion);
+        px(ctx, tailX + finLen - 3, cy + spread - 2, 3, 3, vermilion);
+        if (z >= 21) {
+          px(ctx, tailX + finLen - 2, cy - spread - 1, 2, 2, '#ffb670');
+          px(ctx, tailX + finLen - 2, cy + spread - 2, 2, 2, '#ffb670');
         }
       }
     });
   }
 
-  // Wingtip Tiltrotor Nacelle Pod (small 14x14, 7 slices)
-  function createNacellePod() {
-    return buildStack(14, 14, 7, (ctx, z, total, light, cx, cy) => {
-      const pod = shadeColor('#47576e', light);
-      const cap = shadeColor('#d9a243', light);
-      const stripe = shadeColor('#e65532', light);
-      px(ctx, cx - 4, cy - 3, 9, 6, pod);
-      if (z >= 3 && z <= 5) {
-        px(ctx, cx - 5, cy - 2, 10, 4, shadeColor('#d7ceba', light));
-        px(ctx, cx + 2, cy - 2, 2, 4, stripe);
+  // Futuristic Armored Ducted-Fan Tiltrotor Nacelle Pod (24x24, 12 slices)
+  function createDuctedNacelle() {
+    return buildStack(24, 24, 12, (ctx, z, total, light, cx, cy) => {
+      const dark = shadeColor('#252d3a', light);
+      const ceramic = shadeColor('#dad4c3', light);
+      const vermilion = shadeColor('#f05629', light);
+      const cyan = '#63f3ff';
+
+      // Lower glowing cyan ion-thruster nozzle ring (slices 0..3)
+      if (z <= 3) {
+        circlePx(ctx, cx, cy, 7.5, dark);
+        circlePx(ctx, cx, cy, 4.5, z <= 1 ? cyan : '#1b3d54');
       }
-      if (z === 6) {
-        px(ctx, cx - 2, cy - 2, 4, 4, cap);
+      // Armored circular duct shroud (slices 3..10)
+      if (z >= 3 && z <= 10) {
+        const outerR = z >= 5 && z <= 8 ? 8.8 : 8.0;
+        const col = z === 6 || z === 7 ? vermilion : z >= 8 ? ceramic : shadeColor('#546072', light);
+        circlePx(ctx, cx, cy, outerR, col);
+        // Recessed fan duct cavity
+        circlePx(ctx, cx, cy, 5.8, '#182230');
+        // Crossbar / stator mesh inside duct
+        if (z === 8 || z === 9) {
+          px(ctx, cx - 5, cy - 1, 10, 1, '#39485e');
+          px(ctx, cx - 1, cy - 5, 1, 10, '#39485e');
+        }
+      }
+      // Top intake chamfer rim + central spinner cone (slice 11)
+      if (z === 11) {
+        circlePx(ctx, cx, cy, 8.0, ceramic);
+        circlePx(ctx, cx, cy, 6.0, '#182230');
+        circlePx(ctx, cx, cy, 2.2, '#dfa53f');
       }
     });
   }
 
   /* ------------------------------------------------------------------------
-     2. ENEMIES & BOSS (All Pure 2D Pixel-Slice Stacked!)
+     2. ARMORED GROUND RAIL-TANK & CHARRED WRECK (Inspired by Reference #3!)
+     ------------------------------------------------------------------------ */
+  function createRailTankHull() {
+    // 44x34, 12 slices — desert-gold & slate sci-fi MBT leaving snow tracks!
+    return buildStack(44, 34, 12, (ctx, z, total, light, cx, cy) => {
+      const tread = shadeColor('#262d38', light);
+      const sand = shadeColor('#cfa978', light);
+      const sandLit = shadeColor('#ebd0a4', light);
+      const trim = shadeColor('#e3582c', light);
+      const dark = shadeColor('#424a59', light);
+
+      // Heavy armored tracks (slices 0..5)
+      if (z <= 5) {
+        px(ctx, cx - 16, cy - 11, 32, 5, tread);
+        px(ctx, cx - 16, cy + 6, 32, 5, tread);
+        // Track tread notches
+        if (z === 2) {
+          for (let tx = -14; tx <= 14; tx += 4) {
+            px(ctx, cx + tx, cy - 11, 2, 5, '#465063');
+            px(ctx, cx + tx, cy + 6, 2, 5, '#465063');
+          }
+        }
+      }
+      // Sloped composite main hull (slices 3..11)
+      if (z >= 3 && z <= 11) {
+        const shrink = z >= 9 ? z - 8 : 0;
+        px(ctx, cx - 15 + shrink, cy - 8, 31 - shrink * 2, 16, z >= 8 ? sandLit : sand);
+        // Rear radiator deck & glowing taillights
+        px(ctx, cx - 15 + shrink, cy - 6, 6, 12, dark);
+        if (z >= 6 && z <= 8) {
+          px(ctx, cx - 16, cy - 7, 2, 3, '#ff4c29');
+          px(ctx, cx - 16, cy + 4, 2, 3, '#ff4c29');
+          // Front cyber-headlights
+          px(ctx, cx + 15, cy - 6, 2, 2, '#9efbff');
+          px(ctx, cx + 15, cy + 4, 2, 2, '#9efbff');
+        }
+        if (z === 10 || z === 11) {
+          px(ctx, cx + 4, cy - 6, 4, 12, trim);
+        }
+      }
+    });
+  }
+
+  function createRailTankTurret() {
+    // 48x30, 9 slices — rotating sci-fi railgun tank turret
+    return buildStack(48, 30, 9, (ctx, z, total, light, cx, cy) => {
+      const sand = shadeColor('#d6b280', light);
+      const sandLit = shadeColor('#f0d8ae', light);
+      const gun = shadeColor('#495466', light);
+      const dark = shadeColor('#27303e', light);
+
+      if (z >= 0 && z <= 7) {
+        const s = z >= 6 ? 2 : 0;
+        px(ctx, cx - 10 + s, cy - 7 + s, 19 - s * 2, 14 - s * 2, z >= 5 ? sandLit : sand);
+        // Long futuristic railgun barrel
+        if (z >= 2 && z <= 5) {
+          px(ctx, cx + 8, cy - 2, 15, 4, gun);
+          px(ctx, cx + 10, cy - 1, 13, 2, '#78f0ff'); // Cyan rail charge slot!
+          px(ctx, cx + 21, cy - 2, 3, 4, dark);
+        }
+      }
+      if (z === 7 || z === 8) {
+        circlePx(ctx, cx - 3, cy - 2, 3, dark);
+        px(ctx, cx - 7, cy + 2, 4, 3, '#e3582c');
+      }
+    });
+  }
+
+  function createTankWreck() {
+    // 44x34, 8 slices — blackened smoking destroyed tank hull
+    return buildStack(44, 34, 8, (ctx, z, total, light, cx, cy) => {
+      const char = shadeColor('#3d2c26', light);
+      const soot = shadeColor('#241e21', light);
+      px(ctx, cx - 15, cy - 10, 30, 20, z % 2 === 0 ? char : soot);
+      if (z >= 4) {
+        circlePx(ctx, cx + 2, cy, 4.5, '#191416');
+        if (z >= 6) circlePx(ctx, cx + 2, cy, 2.5, '#ff7329');
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     3. AERIAL ENEMY FLEET & SKY LEVIATHAN BOSS (All Outlined!)
      ------------------------------------------------------------------------ */
   function createDartDrone() {
-    // 26x26, 10 slices — sleek crimson-slate interceptor
-    return buildStack(26, 26, 10, (ctx, z, total, light, cx, cy) => {
-      const dark = shadeColor('#2c3648', light);
-      const red = shadeColor('#d6402c', light);
-      const pale = shadeColor('#cfc5b4', light);
-      if (z >= 2 && z <= 7) {
-        px(ctx, cx - 8, cy - 2, 16, 4, dark);
-        px(ctx, cx + 6, cy - 1, 5, 2, red);
+    return buildStack(32, 32, 12, (ctx, z, total, light, cx, cy) => {
+      const dark = shadeColor('#293245', light);
+      const red = shadeColor('#e04129', light);
+      const ceramic = shadeColor('#dbd2c0', light);
+      if (z >= 2 && z <= 8) {
+        px(ctx, cx - 9, cy - 3, 19, 6, dark);
+        px(ctx, cx + 8, cy - 1, 6, 2, red);
       }
-      if (z >= 3 && z <= 6) {
-        // Forward-swept dart wings
-        px(ctx, cx - 5, cy - 10, 5, 20, dark);
-        px(ctx, cx - 2, cy - 8, 5, 16, red);
-        px(ctx, cx + 1, cy - 5, 4, 10, pale);
+      if (z >= 4 && z <= 7) {
+        px(ctx, cx - 6, cy - 12, 6, 24, dark);
+        px(ctx, cx - 2, cy - 10, 6, 20, red);
+        px(ctx, cx + 2, cy - 6, 4, 12, ceramic);
       }
-      if (z >= 6 && z <= 9) {
-        px(ctx, cx - 1, cy - 2, 6, 4, '#ffbf47');
-        if (z === 9) px(ctx, cx + 1, cy - 1, 3, 2, '#fff5cc');
+      if (z >= 7 && z <= 11) {
+        ellipsePx(ctx, cx + 2, cy, 5 - (z - 7) * 0.7, 3 - (z - 7) * 0.4, '#ffc84d');
+        if (z === 11) px(ctx, cx + 2, cy - 1, 3, 2, '#fff9db');
       }
     });
   }
 
   function createShieldCorvette() {
-    // 38x38, 15 slices — heavy armored gunboat
-    return buildStack(38, 38, 15, (ctx, z, total, light, cx, cy) => {
-      const armor = shadeColor('#3e4959', light);
-      const plate = shadeColor('#6f7b8a', light);
-      const brass = shadeColor('#cf963c', light);
-      const ember = shadeColor('#e04c2c', light);
+    return buildStack(44, 44, 17, (ctx, z, total, light, cx, cy) => {
+      const armor = shadeColor('#374154', light);
+      const plate = shadeColor('#758194', light);
+      const brass = shadeColor('#d99f3c', light);
+      const ember = shadeColor('#e64b2b', light);
 
-      if (z >= 1 && z <= 10) {
-        // Twin catamaran prow
-        px(ctx, cx - 12, cy - 12, 22, 6, armor);
-        px(ctx, cx - 12, cy + 6, 22, 6, armor);
-        // Central armored bridge deck
-        px(ctx, cx - 10, cy - 7, 18, 14, plate);
-        if (z >= 6 && z <= 9) {
-          px(ctx, cx + 8, cy - 11, 5, 4, brass);
-          px(ctx, cx + 8, cy + 7, 5, 4, brass);
-          px(ctx, cx - 13, cy - 10, 2, 3, '#ff7d3b');
-          px(ctx, cx - 13, cy + 7, 2, 3, '#ff7d3b');
+      if (z >= 1 && z <= 11) {
+        px(ctx, cx - 14, cy - 14, 26, 7, armor);
+        px(ctx, cx - 14, cy + 7, 26, 7, armor);
+        px(ctx, cx - 12, cy - 8, 22, 16, plate);
+        if (z >= 6 && z <= 10) {
+          px(ctx, cx + 10, cy - 13, 6, 5, brass);
+          px(ctx, cx + 10, cy + 8, 6, 5, brass);
+          px(ctx, cx - 16, cy - 11, 2, 4, '#5ef0ff');
+          px(ctx, cx - 16, cy + 7, 2, 4, '#5ef0ff');
         }
       }
-      if (z >= 9 && z <= 14) {
-        px(ctx, cx - 6, cy - 5, 11, 10, armor);
-        px(ctx, cx - 4, cy - 3, 7, 6, z >= 12 ? ember : brass);
-        if (z === 14) {
-          px(ctx, cx - 2, cy - 2, 4, 4, '#ffd770');
-        }
+      if (z >= 10 && z <= 16) {
+        px(ctx, cx - 7, cy - 6, 13, 12, armor);
+        px(ctx, cx - 5, cy - 4, 9, 8, z >= 13 ? ember : brass);
+        if (z >= 15) px(ctx, cx - 2, cy - 2, 5, 4, '#ffe48a');
       }
     });
   }
 
   function createValkyrieAce() {
-    // 40x40, 16 slices — rival obsidian-vermilion twin-tiltrotor ace
-    return buildStack(40, 40, 16, (ctx, z, total, light, cx, cy) => {
-      const dark = shadeColor('#252b38', light);
-      const crimson = shadeColor('#c9322a', light);
-      const gold = shadeColor('#e0ab43', light);
-      if (z >= 2 && z <= 11) {
-        px(ctx, cx - 13, cy - 4, 26, 8, dark);
-        px(ctx, cx + 11, cy - 2, 6, 4, crimson);
+    return buildStack(48, 48, 18, (ctx, z, total, light, cx, cy) => {
+      const dark = shadeColor('#232936', light);
+      const crimson = shadeColor('#d4342a', light);
+      const gold = shadeColor('#e5b045', light);
+      if (z >= 2 && z <= 12) {
+        px(ctx, cx - 15, cy - 5, 30, 10, dark);
+        px(ctx, cx + 13, cy - 3, 7, 6, crimson);
       }
-      if (z >= 5 && z <= 9) {
-        px(ctx, cx - 3, cy - 15, 8, 30, dark);
-        px(ctx, cx + 1, cy - 14, 3, 28, crimson);
-        px(ctx, cx - 1, cy - 16, 5, 3, gold);
-        px(ctx, cx - 1, cy + 13, 5, 3, gold);
+      if (z >= 5 && z <= 10) {
+        px(ctx, cx - 4, cy - 18, 9, 36, dark);
+        px(ctx, cx + 1, cy - 16, 4, 32, crimson);
+        px(ctx, cx - 2, cy - 19, 6, 4, gold);
+        px(ctx, cx - 2, cy + 15, 6, 4, gold);
       }
-      if (z >= 10 && z <= 15) {
-        px(ctx, cx + 1, cy - 3, 9, 6, '#ff6136');
-        if (z >= 13) px(ctx, cx + 3, cy - 1, 4, 2, '#fff0b3');
+      if (z >= 11 && z <= 17) {
+        ellipsePx(ctx, cx + 5, cy, 6 - (z - 11) * 0.6, 4 - (z - 11) * 0.4, '#ff6536');
+        if (z >= 15) px(ctx, cx + 4, cy - 1, 4, 2, '#fff4c4');
       }
-      if (z >= 8 && z <= 15) {
-        const s = 3 + Math.floor((z - 8) * 0.7);
-        px(ctx, cx - 17, cy - s - 1, 5, 2, crimson);
-        px(ctx, cx - 17, cy + s - 1, 5, 2, crimson);
+      if (z >= 9 && z <= 17) {
+        const s = 4 + Math.floor((z - 9) * 0.72);
+        px(ctx, cx - 20, cy - s - 1, 6, 2, crimson);
+        px(ctx, cx - 20, cy + s - 1, 6, 2, crimson);
       }
     });
   }
 
   function createWingmanDrone() {
-    // 18x18, 8 slices — allied ivory-cyan escort drone
-    return buildStack(18, 18, 8, (ctx, z, total, light, cx, cy) => {
-      const ivory = shadeColor('#e8dec8', light);
-      const cyan = '#63e3ee';
-      if (z >= 1 && z <= 5) {
-        px(ctx, cx - 5, cy - 6, 7, 12, ivory);
-        px(ctx, cx + 1, cy - 3, 5, 6, ivory);
+    return buildStack(22, 22, 9, (ctx, z, total, light, cx, cy) => {
+      const ceramic = shadeColor('#ece3cf', light);
+      const cyan = '#69f4ff';
+      if (z >= 1 && z <= 6) {
+        px(ctx, cx - 6, cy - 7, 8, 14, ceramic);
+        px(ctx, cx + 1, cy - 4, 6, 8, ceramic);
       }
-      if (z >= 4 && z <= 7) {
-        px(ctx, cx - 2, cy - 2, 5, 4, cyan);
+      if (z >= 5 && z <= 8) {
+        circlePx(ctx, cx, cy, 3.2 - (z - 5) * 0.4, cyan);
       }
     });
   }
 
   function createLeviathanBoss() {
-    // 114x92, 26 slices — colossal floating sky dreadnought!
-    return buildStack(114, 92, 26, (ctx, z, total, light, cx, cy) => {
-      const hullDark = shadeColor('#273142', light);
-      const hullMid = shadeColor('#49576d', light);
-      const hullLight = shadeColor('#8894a3', light);
-      const brass = shadeColor('#d49c3d', light);
-      const crimson = shadeColor('#d9442b', light);
+    return buildStack(124, 100, 28, (ctx, z, total, light, cx, cy) => {
+      const hullDark = shadeColor('#252f40', light);
+      const hullMid = shadeColor('#4c5b73', light);
+      const hullLight = shadeColor('#929ead', light);
+      const ceramic = shadeColor('#d9d2c0', light);
+      const brass = shadeColor('#dba33f', light);
+      const crimson = shadeColor('#e0462c', light);
 
-      // Lower keel & lift-fan cowlings (slices 0..8)
-      if (z >= 0 && z <= 8) {
-        px(ctx, cx - 42, cy - 18, 84, 36, hullDark);
-        // Four corner lift-fan bays
-        for (const ox of [-28, 22]) {
-          for (const oy of [-32, 32]) {
-            circlePx(ctx, cx + ox, cy + oy, 11, hullDark);
-            circlePx(ctx, cx + ox, cy + oy, 7, '#141c28');
+      if (z >= 0 && z <= 9) {
+        px(ctx, cx - 46, cy - 20, 92, 40, hullDark);
+        for (const ox of [-30, 24]) {
+          for (const oy of [-34, 34]) {
+            circlePx(ctx, cx + ox, cy + oy, 12.5, hullDark);
+            circlePx(ctx, cx + ox, cy + oy, 8, '#141c28');
           }
         }
       }
-
-      // Main armored dreadnought deck & heavy wings (slices 6..17)
-      if (z >= 6 && z <= 17) {
-        px(ctx, cx - 46, cy - 20, 92, 40, hullMid);
-        // Tapered armored prow
-        px(ctx, cx + 42, cy - 13, 10, 26, hullMid);
-        px(ctx, cx + 49, cy - 7, 6, 14, brass);
-        // Broad side nacelles & quad rotor rings
-        px(ctx, cx - 34, cy - 34, 64, 68, hullMid);
-        for (const ox of [-26, 22]) {
-          for (const oy of [-31, 31]) {
-            circlePx(ctx, cx + ox, cy + oy, 12, brass);
-            circlePx(ctx, cx + ox, cy + oy, 8, '#172336');
-            // Glowing cyan turbine core inside fan
-            if (z >= 10 && z <= 14) {
-              circlePx(ctx, cx + ox, cy + oy, 3, '#5ae2eb');
-            }
+      if (z >= 7 && z <= 19) {
+        px(ctx, cx - 50, cy - 22, 100, 44, hullMid);
+        px(ctx, cx + 46, cy - 14, 11, 28, ceramic);
+        px(ctx, cx + 54, cy - 8, 6, 16, brass);
+        px(ctx, cx - 36, cy - 36, 68, 72, hullMid);
+        for (const ox of [-28, 24]) {
+          for (const oy of [-33, 33]) {
+            circlePx(ctx, cx + ox, cy + oy, 13, brass);
+            circlePx(ctx, cx + ox, cy + oy, 8.5, '#152236');
+            if (z >= 11 && z <= 16) circlePx(ctx, cx + ox, cy + oy, 3.8, '#66f3ff');
           }
         }
-        // Deck armor plates & crimson battle stripes
-        if (z >= 12) {
-          px(ctx, cx - 38, cy - 16, 76, 32, hullLight);
-          px(ctx, cx - 36, cy - 14, 72, 3, crimson);
-          px(ctx, cx - 36, cy + 11, 72, 3, crimson);
-          // Central exposed reactor core glow
-          px(ctx, cx - 8, cy - 7, 18, 14, '#26141a');
-          px(ctx, cx - 5, cy - 4, 12, 8, '#ff7738');
-          if (z >= 15) {
-            px(ctx, cx - 3, cy - 2, 8, 4, '#fff2b8');
-          }
+        if (z >= 13) {
+          px(ctx, cx - 42, cy - 17, 84, 34, hullLight);
+          px(ctx, cx - 40, cy - 15, 80, 3, crimson);
+          px(ctx, cx - 40, cy + 12, 80, 3, crimson);
+          px(ctx, cx - 10, cy - 8, 22, 16, '#26141a');
+          px(ctx, cx - 6, cy - 5, 14, 10, '#ff7738');
+          if (z >= 16) px(ctx, cx - 4, cy - 3, 10, 6, '#fff4bf');
         }
       }
-
-      // Command citadel superstructure (slices 17..25)
-      if (z >= 17 && z <= 25) {
-        const shrink = z - 17;
-        px(ctx, cx - 34 + shrink, cy - 11 + Math.floor(shrink * 0.5), 34 - shrink * 1.5, 22 - shrink, hullMid);
-        if (z >= 20 && z <= 23) {
-          // Glowing command bridge visor
-          px(ctx, cx - 6, cy - 6, 4, 12, '#78f2ff');
+      if (z >= 19 && z <= 27) {
+        const shrink = z - 19;
+        px(ctx, cx - 36 + shrink, cy - 12 + Math.floor(shrink * 0.5), 36 - shrink * 1.5, 24 - shrink, ceramic);
+        if (z >= 21 && z <= 25) {
+          px(ctx, cx - 5, cy - 7, 5, 14, '#7af7ff');
         }
-        if (z >= 22) {
-          px(ctx, cx - 24, cy - 3, 14, 6, brass);
+        if (z >= 24) {
+          px(ctx, cx - 25, cy - 3, 14, 6, brass);
         }
       }
     });
   }
 
   /* ------------------------------------------------------------------------
-     3. STACKED ARCHITECTURE & NATURE PROPS (Grand Scenery!)
+     4. RICH FUTURE & ALPINE VEGETATION (6 Distinct Outlined Species!)
      ------------------------------------------------------------------------ */
-  function createPineTree(variant) {
-    // 28x28, 15 slices — lush stacked alpine conifer
-    const palette =
-      variant === 'snow'
-        ? ['#234447', '#356666', '#568d87', '#d8eef2', '#ffffff']
-        : variant === 'autumn'
-        ? ['#5c2a1e', '#943c24', '#c95c2b', '#e68c35', '#f5c058']
-        : ['#1d3b32', '#2b5743', '#3e7752', '#5b995e', '#84bd6c'];
+  function createSakuraTree() {
+    // 46x46, 18 slices — Lush dappled cherry-blossom crown (zero flat white cap!)
+    const petals = ['#7d3b5e', '#b5567e', '#e27ea6', '#ffa9ca', '#ffd9e8'];
+    return buildStack(46, 46, 18, (ctx, z, total, light, cx, cy) => {
+      if (z <= 5) {
+        circlePx(ctx, cx, cy, 3.0 - z * 0.15, '#4b3332');
+        circlePx(ctx, cx - 1, cy - 1, 1.6, '#734f49');
+      }
+      if (z >= 4) {
+        const t = (z - 4) / 13;
+        const env = Math.sin(Math.min(1, t * 0.95 + 0.08) * Math.PI);
+        const clusters = [
+          [0, 0, 9.5 * env + 2.2],
+          [-7.5, -3.5, 7.6 * env + 1.4],
+          [7.5, -2.5, 7.2 * env + 1.4],
+          [2.5, 6.2, 6.8 * env + 1.2],
+          [-5.5, 5.2, 6.4 * env + 1.2],
+          [0, -6.5, 6.2 * env + 1.0],
+        ];
+        const colIdx = Math.min(petals.length - 1, Math.floor(t * 4.2));
+        for (let k = 0; k < clusters.length; k++) {
+          const [ox, oy, rad] = clusters[k];
+          if (rad < 1.8) continue;
+          const jitterX = Math.sin(z * 1.9 + k * 2.3) * 1.3;
+          const jitterY = Math.cos(z * 1.7 + k * 1.9) * 1.3;
+          const ci = Math.max(0, Math.min(4, colIdx + (oy < 0 ? 0 : -1)));
+          circlePx(ctx, cx + ox + jitterX, cy + oy + jitterY, rad, petals[ci]);
+          if (z >= 9 && k % 2 === 0) {
+            circlePx(ctx, cx + ox - rad * 0.3, cy + oy - rad * 0.3, Math.max(1.4, rad * 0.48), petals[Math.min(4, ci + 1)]);
+          }
+        }
+        // Dappled pearl & pale-pink blossom sparkles across top crown
+        if (z >= 13) {
+          px(ctx, cx - 5 + (z % 3), cy - 4, 2, 2, '#fff5f9');
+          px(ctx, cx + 3 - (z % 2), cy - 2, 2, 2, '#ffe3ee');
+          px(ctx, cx - 1, cy + 2, 2, 2, '#ffb5d2');
+        }
+      }
+    }, { outlineHex: '#2b1626' });
+  }
 
-    return buildStack(28, 28, 15, (ctx, z, total, light, cx, cy) => {
+  function createPineTree(variant) {
+    // 36x36, 20 slices — Crisp tiered conifers (Reference #3 snow pine style!)
+    const pal =
+      variant === 'snow'
+        ? ['#1d3945', '#2a525e', '#3e707a', '#b8dce8', '#e9f6fc']
+        : variant === 'autumn'
+        ? ['#59261d', '#963b22', '#d1612b', '#eb9338', '#fad066']
+        : ['#15332d', '#1f4c3d', '#2f6b4c', '#488d59', '#75b568'];
+
+    return buildStack(36, 36, 20, (ctx, z, total, light, cx, cy) => {
       if (z <= 3) {
-        // Bark trunk
-        circlePx(ctx, cx, cy, 2.2, '#4c3628');
+        circlePx(ctx, cx, cy, 2.6, '#463228');
       }
       if (z >= 2) {
-        const tier = (z - 2) / 12;
-        const r = Math.max(1.2, (1 - tier) * 11.2 + ((z % 3 === 0) ? 1.8 : 0));
-        const colIdx = Math.min(palette.length - 1, Math.floor(tier * palette.length));
-        const baseCol = palette[colIdx];
-        // Irregular pine boughs (5-lobed star)
-        for (let b = 0; b < 5; b++) {
-          const ang = (b * Math.PI * 2) / 5 + z * 0.55;
-          const bx = cx + Math.cos(ang) * (r * 0.42);
-          const by = cy + Math.sin(ang) * (r * 0.42);
-          circlePx(ctx, bx, by, Math.max(1.2, r * 0.62), baseCol);
+        const tier = (z - 2) / 17;
+        const tierWave = (3 - (z % 4)) * 1.15;
+        const r = Math.max(1.4, (1 - tier) * 11.8 + tierWave);
+        const colIdx = Math.min(pal.length - 1, Math.floor(tier * 3.6));
+        const baseCol = pal[colIdx];
+        for (let b = 0; b < 6; b++) {
+          const ang = (b * Math.PI * 2) / 6 + z * 0.42;
+          const bx = cx + Math.cos(ang) * (r * 0.44);
+          const by = cy + Math.sin(ang) * (r * 0.44);
+          circlePx(ctx, bx, by, Math.max(1.2, r * 0.56), baseCol);
         }
-        circlePx(ctx, cx, cy, Math.max(1.2, r * 0.65), shadeColor(baseCol, 1.08));
-        // Snow-cap or sun-kissed rim on top-left
-        if (variant === 'snow' && z >= 8) {
-          circlePx(ctx, cx - r * 0.18, cy - r * 0.18, Math.max(1, r * 0.45), '#f2fbff');
+        circlePx(ctx, cx, cy, Math.max(1.2, r * 0.62), shadeColor(baseCol, 1.1));
+        if (variant === 'snow' && (z % 4 >= 2 || z >= 13)) {
+          circlePx(ctx, cx - r * 0.16, cy - r * 0.18, Math.max(1.2, r * 0.56), '#dff2fa');
+          circlePx(ctx, cx - r * 0.25, cy - r * 0.25, Math.max(1, r * 0.35), '#ffffff');
+        }
+      }
+    }, { outlineHex: '#101d28' });
+  }
+
+  function createEtherFern() {
+    // 38x38, 18 slices — Imaginative future bioluminescent parasol spore-tree!
+    return buildStack(38, 38, 18, (ctx, z, total, light, cx, cy) => {
+      const stem = shadeColor('#495c70', light);
+      const teal = shadeColor('#26969e', light);
+      const glow = '#6bf6ff';
+      const gold = '#ffd56b';
+
+      if (z <= 10) {
+        const r = Math.max(2, 4.2 - z * 0.2);
+        circlePx(ctx, cx, cy, r, stem);
+        if (z % 3 === 0) circlePx(ctx, cx, cy, r + 0.8, '#53d6de');
+      }
+      if (z >= 9 && z <= 13) {
+        const r = 13.5 - Math.abs(z - 11) * 2.2;
+        circlePx(ctx, cx, cy, r, teal);
+        circlePx(ctx, cx, cy, r - 2.5, z === 11 ? '#44d6db' : '#1b5868');
+        if (z === 11) {
+          for (let a = 0; a < 6; a++) {
+            const ang = (a * Math.PI) / 3;
+            circlePx(ctx, cx + Math.cos(ang) * 9, cy + Math.sin(ang) * 9, 1.6, glow);
+          }
+        }
+      }
+      if (z >= 14) {
+        const r = Math.max(2.5, 9 - (z - 14) * 2.1);
+        circlePx(ctx, cx, cy, r, z >= 16 ? gold : glow);
+        if (z === 17) circlePx(ctx, cx, cy, 2, '#ffffff');
+      }
+    }, { outlineHex: '#0f1d2c' });
+  }
+
+  function createMossBoulder() {
+    // 22x22, 6 slices — Low rounded moss-topped river stone (Reference #1 & #2!)
+    return buildStack(22, 22, 6, (ctx, z, total, light, cx, cy) => {
+      const rock = shadeColor('#737e8d', light);
+      const rockLit = shadeColor('#b7c2cd', light);
+      const moss = shadeColor('#68b056', light);
+      const t = z / 5;
+      const r = Math.max(2.6, Math.cos(t * Math.PI * 0.44) * 7.6);
+      ellipsePx(ctx, cx, cy, r, r * 0.82, z >= 3 ? rockLit : rock);
+      if (z >= 3) {
+        circlePx(ctx, cx - 1.5, cy - 1, r * 0.58, moss);
+        if (z >= 4) px(ctx, cx - 2, cy - 2, 3, 2, '#c8ea72');
+      }
+    });
+  }
+
+  function createCrystalCluster() {
+    // 24x24, 14 slices — Glowing future energy crystal formation
+    return buildStack(24, 24, 14, (ctx, z, total, light, cx, cy) => {
+      const base = '#1c6d87';
+      const mid = '#47dce8';
+      const tip = '#d4ffff';
+      if (z <= 9) {
+        circlePx(ctx, cx - 4, cy + 2, Math.max(1.2, 4 - z * 0.35), z > 6 ? tip : mid);
+        circlePx(ctx, cx + 4, cy + 1, Math.max(1.2, 3.6 - z * 0.32), z > 6 ? tip : base);
+      }
+      const mainR = Math.max(1.2, 5.2 - z * 0.32);
+      circlePx(ctx, cx, cy - 1, mainR, z > 10 ? tip : z > 4 ? mid : base);
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     5. FUTURISTIC SCI-FI ARCHITECTURE (Diverse Textured Megastructures!)
+     ------------------------------------------------------------------------ */
+  function createBioDome() {
+    // 64x64, 20 slices — Translucent cyan geodesic hydroponic conservatory with lush greenery inside!
+    return buildStack(64, 64, 20, (ctx, z, total, light, cx, cy) => {
+      const ceramic = shadeColor('#d9d5c8', light);
+      const slate = shadeColor('#394659', light);
+      const brass = shadeColor('#d9a341', light);
+
+      if (z <= 4) {
+        // Armored octagonal concrete/titanium foundation ring
+        circlePx(ctx, cx, cy, 26, slate);
+        circlePx(ctx, cx, cy, 23, ceramic);
+        // Side airlock entry portals
+        px(ctx, cx - 28, cy - 5, 6, 10, ceramic);
+        px(ctx, cx + 22, cy - 5, 6, 10, ceramic);
+        if (z === 3) {
+          px(ctx, cx - 27, cy - 3, 4, 6, '#5cf2ff');
+          px(ctx, cx + 23, cy - 3, 4, 6, '#5cf2ff');
+        }
+      } else {
+        // Geodesic dome curvature!
+        const t = (z - 4) / 15;
+        const r = Math.max(2, Math.cos(t * Math.PI * 0.48) * 22.5);
+        // Visible lush emerald forest inside lower dome
+        if (z <= 11) {
+          circlePx(ctx, cx, cy, r - 2, '#2d7d52');
+          circlePx(ctx, cx - 4, cy - 3, r * 0.45, '#59bf68');
+          circlePx(ctx, cx + 5, cy + 3, r * 0.4, '#ff9ec2'); // miniature sakura inside dome!
+        }
+        // Glass shell with geodesic titanium ribs
+        const glassCol = z >= 15 ? '#c2fbff' : z >= 10 ? '#68dce8' : '#3ea4bd';
+        // Hollow glass rim + ribs
+        ctx.fillStyle = glassCol;
+        for (let a = 0; a < 48; a++) {
+          const ang = (a * Math.PI * 2) / 48;
+          ctx.fillRect(Math.round(cx + Math.cos(ang) * r), Math.round(cy + Math.sin(ang) * r), 2, 2);
+        }
+        if (z >= 12) {
+          circlePx(ctx, cx, cy, r, glassCol);
+          // Specular sunlit glass highlight
+          circlePx(ctx, cx - r * 0.3, cy - r * 0.3, r * 0.42, '#e8ffff');
+        }
+        // Geodesic cross-ribs
+        if (z % 4 === 0) {
+          for (let a = 0; a < 8; a++) {
+            const ang = (a * Math.PI) / 4;
+            px(ctx, cx + Math.cos(ang) * (r - 1), cy + Math.sin(ang) * (r - 1), 2, 2, ceramic);
+          }
+        }
+        if (z === 19) circlePx(ctx, cx, cy, 4, brass);
+      }
+    });
+  }
+
+  function createWeatherSpire() {
+    // 48x48, 28 slices — Futuristic white-ceramic & vermilion Atmospheric Harvester Spire!
+    return buildStack(48, 48, 28, (ctx, z, total, light, cx, cy) => {
+      const ceramic = shadeColor('#e2ddd0', light);
+      const slate = shadeColor('#364154', light);
+      const vermilion = shadeColor('#f05529', light);
+      const cyan = '#69f5ff';
+      const brass = shadeColor('#dfa540', light);
+
+      if (z <= 5) {
+        // Heavy tripod buttress base
+        circlePx(ctx, cx, cy, 17 - z * 0.5, slate);
+        for (let k = 0; k < 4; k++) {
+          const a = (k * Math.PI) / 2 + Math.PI / 4;
+          px(ctx, cx + Math.cos(a) * 12 - 3, cy + Math.sin(a) * 12 - 3, 6, 6, ceramic);
+        }
+      } else if (z <= 17) {
+        const r = Math.max(5, 13 - (z - 5) * 0.45);
+        circlePx(ctx, cx, cy, r, z % 4 === 0 ? slate : ceramic);
+        if (z === 10 || z === 11) circlePx(ctx, cx, cy, r + 1.5, vermilion);
+        // Glowing ion core slats
+        if (z >= 12 && z <= 16) {
+          px(ctx, cx - r, cy - 2, r * 2, 4, cyan);
+          px(ctx, cx - 2, cy - r, 4, r * 2, cyan);
+        }
+      } else if (z <= 23) {
+        // Flared collector halo dish
+        const r = 14 - Math.abs(z - 20) * 2.5;
+        circlePx(ctx, cx, cy, r, z === 20 ? brass : ceramic);
+        circlePx(ctx, cx, cy, Math.max(3, r - 4), '#1a2a40');
+        circlePx(ctx, cx, cy, 3.5, cyan);
+      } else {
+        // Crown antenna spire
+        const r = Math.max(1.5, 4.5 - (z - 23) * 0.7);
+        circlePx(ctx, cx, cy, r, z >= 26 ? '#fff6cc' : vermilion);
+      }
+    });
+  }
+
+  function createSolarArray() {
+    // 36x36, 15 slices — Tilted golden-blue solar sail collector tower
+    return buildStack(36, 36, 15, (ctx, z, total, light, cx, cy) => {
+      const slate = shadeColor('#354154', light);
+      const ceramic = shadeColor('#ded8c8', light);
+      const panel = shadeColor('#1f5e8a', light);
+      const gold = shadeColor('#ebba4e', light);
+
+      if (z <= 7) {
+        circlePx(ctx, cx, cy, Math.max(3, 6.5 - z * 0.4), z < 3 ? slate : ceramic);
+      }
+      if (z >= 7) {
+        const shift = (z - 7) * 1.1;
+        px(ctx, cx - 12, cy - 9 + shift * 0.3, 24, 14, ceramic);
+        px(ctx, cx - 10, cy - 7 + shift * 0.3, 20, 10, z >= 12 ? '#3ea2d4' : panel);
+        // Gold photovoltaic cell grid
+        if (z === 13 || z === 14) {
+          px(ctx, cx - 10, cy - 2 + shift * 0.3, 20, 1, gold);
+          px(ctx, cx - 3, cy - 7 + shift * 0.3, 1, 10, gold);
+          px(ctx, cx + 4, cy - 7 + shift * 0.3, 1, 10, gold);
         }
       }
     });
   }
 
   function createControlTower() {
-    // 38x38, 18 slices — aerodrome control tower
-    return buildStack(38, 38, 18, (ctx, z, total, light, cx, cy) => {
-      const stone = shadeColor('#8c887d', light);
-      const dark = shadeColor('#3c4759', light);
-      const brass = shadeColor('#d9a441', light);
-      const trim = shadeColor('#de5633', light);
+    return buildStack(42, 42, 20, (ctx, z, total, light, cx, cy) => {
+      const ceramic = shadeColor('#ded9ca', light);
+      const dark = shadeColor('#313c4e', light);
+      const brass = shadeColor('#dfa541', light);
+      const trim = shadeColor('#f05529', light);
 
-      if (z <= 9) {
-        const r = 11 - z * 0.35;
-        px(ctx, cx - r, cy - r, r * 2, r * 2, stone);
+      if (z <= 10) {
+        const r = 12 - z * 0.35;
+        px(ctx, cx - r, cy - r, r * 2, r * 2, ceramic);
         px(ctx, cx - r + 2, cy - r + 2, r * 2 - 4, r * 2 - 4, dark);
-        if (z === 4 || z === 5) {
-          px(ctx, cx - r, cy - 2, r * 2, 4, trim);
-        }
-      } else if (z <= 14) {
-        // Flared observation deck
-        px(ctx, cx - 12, cy - 12, 24, 24, dark);
-        if (z >= 11 && z <= 13) {
-          px(ctx, cx - 11, cy - 11, 22, 22, '#69e5eb');
+        if (z === 5 || z === 6) px(ctx, cx - r, cy - 2, r * 2, 4, trim);
+      } else if (z <= 16) {
+        px(ctx, cx - 13, cy - 13, 26, 26, dark);
+        if (z >= 12 && z <= 15) {
+          px(ctx, cx - 12, cy - 12, 24, 24, '#6cf4ff');
           px(ctx, cx - 9, cy - 9, 18, 18, dark);
         }
       } else {
-        // Roof & brass radar collar
-        const s = 12 - (z - 14) * 2;
-        px(ctx, cx - s, cy - s, s * 2, s * 2, stone);
-        if (z === 17) {
-          circlePx(ctx, cx, cy, 4, brass);
-        }
+        const s = 13 - (z - 16) * 2;
+        px(ctx, cx - s, cy - s, s * 2, s * 2, ceramic);
+        if (z === 19) circlePx(ctx, cx, cy, 4, brass);
       }
     });
   }
 
   function createHangar() {
-    // 56x40, 12 slices — ribbed vaulted aircraft hangar
-    return buildStack(56, 40, 12, (ctx, z, total, light, cx, cy) => {
-      const wall = shadeColor('#6f7885', light);
-      const roof = shadeColor('#c7beaa', light);
-      const stripe = shadeColor('#d9502e', light);
-      const archH = Math.max(4, Math.round(16 * Math.cos((z / 12) * Math.PI * 0.45)));
-      px(ctx, cx - 24, cy - archH, 48, archH * 2, z >= 5 ? roof : wall);
-      // Ribbed steel bands
-      for (let x = -20; x <= 20; x += 10) {
-        px(ctx, cx + x, cy - archH, 2, archH * 2, shadeColor('#414c5c', light));
+    return buildStack(60, 44, 14, (ctx, z, total, light, cx, cy) => {
+      const wall = shadeColor('#556173', light);
+      const roof = shadeColor('#dcd6c6', light);
+      const stripe = shadeColor('#ef542b', light);
+      const archH = Math.max(5, Math.round(17 * Math.cos((z / 14) * Math.PI * 0.45)));
+      px(ctx, cx - 26, cy - archH, 52, archH * 2, z >= 5 ? roof : wall);
+      for (let x = -22; x <= 22; x += 11) {
+        px(ctx, cx + x, cy - archH, 2, archH * 2, shadeColor('#364152', light));
       }
-      if (z === 10 || z === 11) {
-        px(ctx, cx - 16, cy - 3, 32, 6, stripe);
-      }
+      if (z === 11 || z === 12) px(ctx, cx - 18, cy - 3, 36, 6, stripe);
+      if (z === 13) px(ctx, cx - 8, cy - 2, 16, 4, '#69f2ff');
     });
   }
 
   function createMonolithPillar() {
-    // 32x32, 24 slices — monumental ancient basalt & brass obelisk
-    return buildStack(32, 32, 24, (ctx, z, total, light, cx, cy) => {
-      const basalt = shadeColor('#49505e', light);
-      const highlight = shadeColor('#7e8491', light);
-      const brass = shadeColor('#d9a343', light);
-      const t = z / 23;
+    return buildStack(34, 34, 26, (ctx, z, total, light, cx, cy) => {
+      const basalt = shadeColor('#434c5e', light);
+      const ceramic = shadeColor('#c8c4b8', light);
+      const brass = shadeColor('#dfa540', light);
+      const t = z / 25;
       const rad = Math.max(4, Math.round(12 - t * 5));
       px(ctx, cx - rad, cy - rad, rad * 2, rad * 2, basalt);
-      px(ctx, cx - rad, cy - rad, rad * 2, 2, highlight);
-      // Horizontal brass rings
-      if (z === 6 || z === 14 || z === 20) {
+      px(ctx, cx - rad, cy - rad, rad * 2, 2, ceramic);
+      if (z === 7 || z === 15 || z === 21) {
         px(ctx, cx - rad - 1, cy - rad - 1, rad * 2 + 2, rad * 2 + 2, brass);
       }
-      // Glowing cyan rune core near crown
-      if (z >= 16 && z <= 19) {
-        px(ctx, cx - 2, cy - rad, 4, rad * 2, '#69e7ee');
-        px(ctx, cx - rad, cy - 2, rad * 2, 4, '#69e7ee');
+      if (z >= 17 && z <= 20) {
+        px(ctx, cx - 2, cy - rad, 4, rad * 2, '#69f4ff');
+        px(ctx, cx - rad, cy - 2, rad * 2, 4, '#69f4ff');
       }
-      if (z >= 22) {
-        px(ctx, cx - 3, cy - 3, 6, 6, '#ffe594');
-      }
+      if (z >= 24) px(ctx, cx - 3, cy - 3, 6, 6, '#fff0a8');
     });
   }
 
   function createBrassRingGate() {
-    // 120x36, 26 slices — Colossal Ancient Brass & Basalt Sky-Gate spanning overhead!
-    return buildStack(120, 36, 26, (ctx, z, total, light, cx, cy) => {
-      const stone = shadeColor('#555b69', light);
-      const stoneTop = shadeColor('#94979e', light);
-      const brass = shadeColor('#d9a140', light);
-      const copper = shadeColor('#4fa394', light); // Verdigris weathered patina!
+    return buildStack(124, 38, 28, (ctx, z, total, light, cx, cy) => {
+      const stone = shadeColor('#475163', light);
+      const ceramic = shadeColor('#d9d5c7', light);
+      const brass = shadeColor('#dfa53e', light);
+      const copper = shadeColor('#4bb3a8', light);
 
-      // Twin colossal side piers (slices 0..25)
-      px(ctx, cx - 54, cy - 12, 22, 24, stone);
-      px(ctx, cx + 32, cy - 12, 22, 24, stone);
-      px(ctx, cx - 52, cy - 10, 18, 20, z % 6 === 0 ? brass : stoneTop);
-      px(ctx, cx + 34, cy - 10, 18, 20, z % 6 === 0 ? brass : stoneTop);
+      px(ctx, cx - 56, cy - 13, 22, 26, stone);
+      px(ctx, cx + 34, cy - 13, 22, 26, stone);
+      px(ctx, cx - 54, cy - 11, 18, 22, z % 6 === 0 ? brass : ceramic);
+      px(ctx, cx + 36, cy - 11, 18, 22, z % 6 === 0 ? brass : ceramic);
 
-      // Verdigris copper ornaments
-      if (z >= 10 && z <= 18) {
-        px(ctx, cx - 47, cy - 13, 8, 26, copper);
-        px(ctx, cx + 39, cy - 13, 8, 26, copper);
+      if (z >= 10 && z <= 19) {
+        px(ctx, cx - 49, cy - 14, 8, 28, copper);
+        px(ctx, cx + 41, cy - 14, 8, 28, copper);
       }
-
-      // Massive overhead arch lintel & celestial ring (slices 18..25)
-      if (z >= 18) {
-        const spanW = 104 - (z - 18) * 3;
-        const thick = 16 - (z - 18);
-        px(ctx, cx - spanW / 2, cy - thick / 2, spanW, thick, z >= 23 ? brass : stoneTop);
-        if (z === 21 || z === 22) {
-          px(ctx, cx - 38, cy - 3, 76, 6, copper);
-          px(ctx, cx - 10, cy - 5, 20, 10, '#72f0f5');
+      if (z >= 20) {
+        const spanW = 108 - (z - 20) * 3;
+        const thick = 16 - (z - 20);
+        px(ctx, cx - spanW / 2, cy - thick / 2, spanW, thick, z >= 25 ? brass : ceramic);
+        if (z === 23 || z === 24) {
+          px(ctx, cx - 40, cy - 3, 80, 6, copper);
+          px(ctx, cx - 14, cy - 5, 28, 10, '#72f8ff');
         }
-        if (z === 25) {
-          px(ctx, cx - 16, cy - 4, 32, 8, '#ffe699');
-        }
+        if (z === 27) px(ctx, cx - 18, cy - 4, 36, 8, '#ffefaa');
       }
     });
   }
 
   function createWindTurbineMast() {
-    // 26x26, 22 slices — tall alpine wind-turbine pylon
-    return buildStack(26, 26, 22, (ctx, z, total, light, cx, cy) => {
-      const white = shadeColor('#e3dac5', light);
-      const band = shadeColor('#df5431', light);
-      const brass = shadeColor('#cfa048', light);
-      const r = Math.max(2.5, 7 - (z / 22) * 4);
-      circlePx(ctx, cx, cy, r, (z >= 13 && z <= 15) ? band : white);
-      if (z >= 19) {
-        px(ctx, cx - 5, cy - 3, 11, 6, white);
-        px(ctx, cx + 4, cy - 2, 3, 4, brass);
+    return buildStack(28, 28, 24, (ctx, z, total, light, cx, cy) => {
+      const white = shadeColor('#e5dfd0', light);
+      const band = shadeColor('#ef542b', light);
+      const brass = shadeColor('#dfa540', light);
+      const r = Math.max(2.5, 7 - (z / 24) * 4);
+      circlePx(ctx, cx, cy, r, z >= 14 && z <= 16 ? band : white);
+      if (z >= 21) {
+        px(ctx, cx - 6, cy - 3, 12, 6, white);
+        px(ctx, cx + 4, cy - 2, 4, 4, brass);
       }
     });
   }
 
   function createFuelSilo() {
-    // 24x24, 11 slices — shootable volatile fuel tank
-    return buildStack(24, 24, 11, (ctx, z, total, light, cx, cy) => {
-      const tank = shadeColor('#d95a32', light);
-      const ivory = shadeColor('#ebe1cb', light);
-      const cap = shadeColor('#465263', light);
-      circlePx(ctx, cx, cy, 8, (z >= 4 && z <= 6) ? ivory : tank);
-      if (z === 9 || z === 10) {
-        circlePx(ctx, cx, cy, 6, cap);
-        circlePx(ctx, cx, cy, 2.5, '#ffcb47');
+    return buildStack(26, 26, 12, (ctx, z, total, light, cx, cy) => {
+      const tank = shadeColor('#e3582d', light);
+      const ivory = shadeColor('#eee6d4', light);
+      const cap = shadeColor('#3b4659', light);
+      circlePx(ctx, cx, cy, 8.5, z >= 4 && z <= 6 ? ivory : tank);
+      if (z >= 10) {
+        circlePx(ctx, cx, cy, 6.5, cap);
+        circlePx(ctx, cx, cy, 2.5, '#ffcf4d');
       }
     });
   }
 
   function createTurretBase() {
-    // 32x32, 10 slices — armored cliff bastion
-    return buildStack(32, 32, 10, (ctx, z, total, light, cx, cy) => {
-      const stone = shadeColor('#616975', light);
-      const iron = shadeColor('#363f4f', light);
-      const brass = shadeColor('#cc943b', light);
+    return buildStack(34, 34, 11, (ctx, z, total, light, cx, cy) => {
+      const stone = shadeColor('#596373', light);
+      const iron = shadeColor('#313a4a', light);
+      const brass = shadeColor('#d99d3b', light);
       const r = 13 - z * 0.3;
       px(ctx, cx - r, cy - r, r * 2, r * 2, stone);
-      if (z >= 7) {
-        circlePx(ctx, cx, cy, 9, iron);
-        circlePx(ctx, cx, cy, 7, brass);
+      if (z >= 8) {
+        circlePx(ctx, cx, cy, 9.5, iron);
+        circlePx(ctx, cx, cy, 7.5, brass);
       }
     });
   }
 
   function createTurretHead() {
-    // 34x26, 9 slices — rotating twin-barrel flak gun
-    return buildStack(34, 26, 9, (ctx, z, total, light, cx, cy) => {
-      const iron = shadeColor('#3a4557', light);
-      const red = shadeColor('#d6452d', light);
-      const barrel = shadeColor('#96a3b3', light);
-      if (z >= 1 && z <= 7) {
-        px(ctx, cx - 8, cy - 7, 15, 14, iron);
+    return buildStack(36, 28, 10, (ctx, z, total, light, cx, cy) => {
+      const iron = shadeColor('#394457', light);
+      const red = shadeColor('#e3482b', light);
+      const barrel = shadeColor('#a3b0c2', light);
+      if (z >= 1 && z <= 8) {
+        px(ctx, cx - 8, cy - 7, 16, 14, iron);
         if (z >= 4 && z <= 6) {
-          px(ctx, cx + 6, cy - 4, 11, 2, barrel);
-          px(ctx, cx + 6, cy + 2, 11, 2, barrel);
+          px(ctx, cx + 6, cy - 4, 12, 2, barrel);
+          px(ctx, cx + 6, cy + 2, 12, 2, barrel);
           px(ctx, cx - 6, cy - 5, 8, 10, red);
         }
       }
-      if (z === 8) {
-        px(ctx, cx - 4, cy - 3, 6, 6, '#e0ac48');
-      }
+      if (z === 9) px(ctx, cx - 4, cy - 3, 6, 6, '#e8b348');
     });
   }
 
   /* ------------------------------------------------------------------------
-     STACK RENDERER (Pure 2D Canvas — Zero 3D Engine!)
+     STACK RENDERER (Pure 2D Canvas — Zero-Zebra-Stripe Outer 1px Silhouette!)
      ------------------------------------------------------------------------ */
   function drawStack(ctx, stack, sx, sy, opts = {}) {
     const angle = opts.angle || 0;
     const alt = opts.alt || 0;
     const scale = opts.scale || 1;
-    const sliceStep = (opts.sliceStep || 1.15) * scale;
-    const roll = opts.roll || 0;   // subtle lateral slice shift for banking!
-    const pitch = opts.pitch || 0; // subtle forward/back slice shift
+    const sliceStep = (opts.sliceStep || 1.2) * scale;
+    const roll = opts.roll || 0;
+    const pitch = opts.pitch || 0;
     const flash = !!opts.flash;
     const arr = flash ? stack.flashSlices : stack.slices;
     const hw = stack.w * 0.5;
@@ -606,8 +947,51 @@
     const fwdX = Math.cos(angle);
     const fwdY = Math.sin(angle);
 
+    // Fits comfortably inside 160x180 scratch buffer -> apply clean outer 1px outline!
+    const totalH = arr.length * sliceStep;
+    const useComp = stack.outline && !flash && stack.w * scale < 138 && (stack.h * scale + totalH) < 164;
+
+    if (useComp) {
+      const cw = _comp.c.width;
+      const ch = _comp.c.height;
+      const baseX = cw * 0.5;
+      const baseY = ch - hh * scale - 10;
+
+      _comp.ctx.clearRect(0, 0, cw, ch);
+      for (let i = 0; i < arr.length; i++) {
+        const bank = (i - arr.length * 0.38) * 0.22;
+        const ox = (perpX * roll + fwdX * pitch) * bank * scale;
+        const oy = (perpY * roll + fwdY * pitch) * bank * scale - i * sliceStep;
+        _comp.ctx.save();
+        _comp.ctx.translate(Math.round(baseX + ox), Math.round(baseY + oy));
+        if (angle !== 0) _comp.ctx.rotate(angle);
+        if (scale !== 1) _comp.ctx.scale(scale, scale);
+        _comp.ctx.drawImage(arr[i], -hw, -hh);
+        _comp.ctx.restore();
+      }
+
+      // Build crisp 1px outer silhouette tint once
+      _sil.ctx.globalCompositeOperation = 'source-over';
+      _sil.ctx.clearRect(0, 0, cw, ch);
+      _sil.ctx.drawImage(_comp.c, 0, 0);
+      _sil.ctx.globalCompositeOperation = 'source-in';
+      _sil.ctx.fillStyle = stack.outlineHex || '#141d2e';
+      _sil.ctx.fillRect(0, 0, cw, ch);
+      _sil.ctx.globalCompositeOperation = 'source-over';
+
+      const dx = Math.round(sx - baseX);
+      const dy = Math.round(sy - alt - baseY);
+      ctx.drawImage(_sil.c, dx - 1, dy);
+      ctx.drawImage(_sil.c, dx + 1, dy);
+      ctx.drawImage(_sil.c, dx, dy - 1);
+      ctx.drawImage(_sil.c, dx, dy + 1);
+      ctx.drawImage(_comp.c, dx, dy);
+      return;
+    }
+
+    // Fallback direct draw (e.g. hit-flash or oversized structures)
     for (let i = 0; i < arr.length; i++) {
-      const bank = (i - arr.length * 0.4) * 0.22;
+      const bank = (i - arr.length * 0.38) * 0.22;
       const ox = (perpX * roll + fwdX * pitch) * bank * scale;
       const oy = (perpY * roll + fwdY * pitch) * bank * scale - alt - i * sliceStep;
       ctx.save();
@@ -625,23 +1009,24 @@
     const scale = opts.scale || 1;
     const alpha = opts.alpha !== undefined ? opts.alpha : 0.34;
     const sunX = 0.62;
-    const sunY = 0.48;
+    const sunY = 0.46;
     const ox = alt * sunX + (opts.extraX || 0);
     const oy = alt * sunY + (opts.extraY || 0);
+    const shrink = 1 - Math.min(0.28, alt * 0.004);
 
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(Math.round(sx + ox), Math.round(sy + oy));
     if (angle !== 0) ctx.rotate(angle);
-    ctx.scale(scale * (1 - Math.min(0.28, alt * 0.004)), scale * (1 - Math.min(0.28, alt * 0.004)));
+    ctx.scale(scale * shrink, scale * shrink);
     ctx.drawImage(stack.shadow, -stack.w * 0.5, -stack.h * 0.5);
     ctx.restore();
   }
 
   /* ------------------------------------------------------------------------
-     SPECIALIZED TWIN-TILTROTOR RENDERER FOR GALEFALCON-IX & VALKYRIE ACE
-     Renders fuselage stack + left/right articulated nacelles + counter-rotating
-     rotor discs + tip vortex trails + afterburner plumes!
+     SPECIALIZED FUTURISTIC TWIN-DUCTED TILTROTOR RENDERER (GALEFALCON-X)
+     Renders 24-slice sculpted fuselage + left/right 12-slice armored ducted
+     nacelles + cyan downward/vectored ion thrusters + counter-rotating rotors!
      ------------------------------------------------------------------------ */
   function drawTiltrotorCraft(ctx, sprites, sx, sy, state) {
     const {
@@ -651,12 +1036,12 @@
       alt,
       roll,
       pitch,
-      tilt,         // 0 = helicopter hover (horizontal discs), 1 = airplane cruise (tilted forward)
+      tilt,
       rotorAngle,
       rpm,
       flash,
-      wingSpan = 17.5,
-      rotorRadius = 15,
+      wingSpan = 22,
+      rotorRadius = 16,
       dashing = false,
       hoverVortex = false,
       scale = 1,
@@ -667,9 +1052,8 @@
     const perpX = -sin;
     const perpY = cos;
 
-    // Helper for wingtip world screen positions
     const tipOffset = (side) => {
-      const fwdShift = tilt * 3.5;
+      const fwdShift = tilt * 4.2;
       const lx = cos * (1 + fwdShift) + perpX * (side * wingSpan);
       const ly = sin * (1 + fwdShift) + perpY * (side * wingSpan);
       return { x: sx + lx * scale, y: sy + ly * scale };
@@ -678,97 +1062,123 @@
     const leftTip = tipOffset(-1);
     const rightTip = tipOffset(1);
 
-    // 1. Afterburner / exhaust jets behind fuselage & nacelles
-    if (rpm > 0.4) {
-      const flameLen = (5 + tilt * 9 + (dashing ? 12 : 0)) * (0.85 + Math.random() * 0.3);
+    // 1. Rear vector plasma exhaust behind fuselage
+    if (rpm > 0.35) {
+      const flameLen = (6 + tilt * 12 + (dashing ? 14 : 0)) * (0.85 + Math.random() * 0.3);
       ctx.save();
-      ctx.translate(Math.round(sx), Math.round(sy - alt - 7 * scale));
+      ctx.translate(Math.round(sx), Math.round(sy - alt - 10 * scale));
       ctx.rotate(angle);
-      ctx.fillStyle = dashing ? '#70f5ff' : '#ff9840';
-      ctx.fillRect(-16 - flameLen, -2, flameLen, 4);
-      ctx.fillStyle = '#fff9df';
-      ctx.fillRect(-16 - flameLen * 0.5, -1, flameLen * 0.5, 2);
+      ctx.fillStyle = dashing ? '#70f8ff' : '#4ee2ff';
+      ctx.fillRect(-20 - flameLen, -3, flameLen, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-20 - flameLen * 0.55, -1, flameLen * 0.55, 2);
       ctx.restore();
     }
 
-    // 2. Main fuselage pixel-slice stack
+    // 2. Glowing downward cyan ion-plasma jets under BOTH wingtip ducted fans!
+    const drawIonJet = (tip, side) => {
+      if (rpm < 0.35) return;
+      const bankLift = side * roll * 2.4 * scale;
+      const jx = tip.x - cos * (tilt * 7 * scale);
+      const jy = tip.y - sin * (tilt * 7 * scale) - alt - 4 * scale - bankLift;
+      const jetH = (7 + (1 - tilt) * 7 + (hoverVortex ? 4 : 0)) * (0.85 + Math.random() * 0.3);
+
+      ctx.save();
+      ctx.translate(Math.round(jx), Math.round(jy));
+      if (tilt > 0.45) {
+        ctx.rotate(angle);
+        ctx.fillStyle = 'rgba(72, 232, 255, 0.72)';
+        ctx.fillRect(-jetH - 4, -3, jetH, 6);
+        ctx.fillStyle = '#e8ffff';
+        ctx.fillRect(-jetH * 0.6 - 4, -1, jetH * 0.6, 2);
+      } else {
+        ctx.fillStyle = 'rgba(66, 234, 255, 0.72)';
+        ctx.fillRect(-4, 0, 8, Math.round(jetH));
+        ctx.fillStyle = '#e8ffff';
+        ctx.fillRect(-2, 0, 4, Math.round(jetH * 0.65));
+      }
+      ctx.restore();
+    };
+    drawIonJet(leftTip, -1);
+    drawIonJet(rightTip, 1);
+
+    // 3. Main 24-slice sculpted fuselage stack
     drawStack(ctx, bodyStack, sx, sy, {
       angle,
       alt,
       roll,
       pitch,
       scale,
-      sliceStep: 1.12,
+      sliceStep: 1.15,
       flash,
     });
 
-    // 3. Left & Right Tiltrotor Nacelles + Counter-Rotating Blades!
+    // 4. Left & Right Armored Ducted-Fan Tilt Nacelles + Counter-Rotating Blades!
     const drawRotorSide = (tip, side) => {
-      const bankLift = side * roll * 2.2 * scale;
-      const nacAlt = alt + 6.5 * scale + bankLift;
+      const bankLift = side * roll * 2.4 * scale;
+      const nacAlt = alt + 7.5 * scale + bankLift;
 
-      // Stacked nacelle engine pod
       drawStack(ctx, nacelleStack, tip.x, tip.y, {
         angle,
         alt: nacAlt,
         scale,
-        sliceStep: 1.0,
+        sliceStep: 1.05,
         flash,
       });
 
-      // Rotor hub position (shifts forward as nacelle tilts into cruise!)
-      const hubX = tip.x + cos * (tilt * 5.2 * scale);
-      const hubY = tip.y + sin * (tilt * 5.2 * scale) - nacAlt - 6.2 * scale;
-
-      // Counter-rotating direction: Left (-1) spins CCW, Right (+1) spins CW!
+      const hubX = tip.x + cos * (tilt * 5.8 * scale);
+      const hubY = tip.y + sin * (tilt * 5.8 * scale) - nacAlt - 12.2 * scale;
       const spin = rotorAngle * (side < 0 ? -1 : 1);
       const rad = rotorRadius * scale;
-      // Foreshortening when nacelle tilts forward into airplane mode
-      const squashX = 1 - tilt * 0.62;
+      const squashX = 1 - tilt * 0.6;
 
       ctx.save();
       ctx.translate(Math.round(hubX), Math.round(hubY));
       ctx.rotate(angle);
       ctx.scale(squashX, 1);
 
-      // Soft translucent rotor blur disc
       if (rpm > 0.35) {
         ctx.beginPath();
         ctx.arc(0, 0, rad, 0, Math.PI * 2);
         ctx.fillStyle = hoverVortex
-          ? 'rgba(130, 238, 245, 0.14)'
-          : 'rgba(240, 232, 212, 0.11)';
+          ? 'rgba(110, 245, 255, 0.16)'
+          : 'rgba(240, 236, 224, 0.11)';
         ctx.fill();
 
-        // Crisp pixel tip-vortex ring arcs
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = hoverVortex
-          ? 'rgba(130, 245, 255, 0.65)'
-          : 'rgba(255, 244, 214, 0.42)';
+          ? 'rgba(128, 250, 255, 0.72)'
+          : 'rgba(255, 244, 212, 0.45)';
         ctx.beginPath();
-        ctx.arc(0, 0, rad - 0.5, spin, spin + 1.3);
+        ctx.arc(0, 0, rad - 0.5, spin, spin + 1.45);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(0, 0, rad - 0.5, spin + Math.PI, spin + Math.PI + 1.3);
+        ctx.arc(0, 0, rad - 0.5, spin + Math.PI, spin + Math.PI + 1.45);
         ctx.stroke();
       }
 
-      // 3 crisp spinning pixel-art rotor blades with brass tips
+      // 3 bold high-contrast blades with vermilion & gold tips (like Reference #2!)
       for (let b = 0; b < 3; b++) {
         const ba = spin + (b * Math.PI * 2) / 3;
         ctx.save();
         ctx.rotate(ba);
-        ctx.fillStyle = rpm > 0.6 ? 'rgba(34, 44, 60, 0.72)' : '#222c3c';
-        ctx.fillRect(0, -1, rad - 2, 2);
-        ctx.fillStyle = '#f2b749'; // High-vis brass blade tip
-        ctx.fillRect(rad - 3, -1, 3, 2);
+        ctx.fillStyle = '#18202e';
+        ctx.fillRect(0, -2, rad - 1, 4);
+        ctx.fillStyle = '#38465e';
+        ctx.fillRect(1, -1, rad - 4, 2);
+        ctx.fillStyle = '#ff6829';
+        ctx.fillRect(rad - 5, -1, 3, 2);
+        ctx.fillStyle = '#ffd954';
+        ctx.fillRect(rad - 2, -1, 2, 2);
         ctx.restore();
       }
 
-      // Rotor spinner hub cap
-      ctx.fillStyle = '#f5ebd6';
+      // Crisp metallic rotor hub cap
+      ctx.fillStyle = '#18202e';
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.fillStyle = '#f5f0e2';
       ctx.fillRect(-2, -2, 4, 4);
-      ctx.fillStyle = '#d95432';
+      ctx.fillStyle = '#58f0ff';
       ctx.fillRect(-1, -1, 2, 2);
       ctx.restore();
     };
@@ -780,15 +1190,25 @@
   function createSpriteLibrary() {
     return {
       galefalcon: createGalefalconBody(),
-      nacelle: createNacellePod(),
+      nacelle: createDuctedNacelle(),
+      railTankHull: createRailTankHull(),
+      railTankTurret: createRailTankTurret(),
+      tankWreck: createTankWreck(),
       dartDrone: createDartDrone(),
       shieldCorvette: createShieldCorvette(),
       valkyrieAce: createValkyrieAce(),
       wingmanDrone: createWingmanDrone(),
       leviathanBoss: createLeviathanBoss(),
+      sakuraTree: createSakuraTree(),
       pineGreen: createPineTree('green'),
       pineSnow: createPineTree('snow'),
       pineAutumn: createPineTree('autumn'),
+      etherFern: createEtherFern(),
+      mossBoulder: createMossBoulder(),
+      crystalCluster: createCrystalCluster(),
+      bioDome: createBioDome(),
+      weatherSpire: createWeatherSpire(),
+      solarArray: createSolarArray(),
       controlTower: createControlTower(),
       hangar: createHangar(),
       monolithPillar: createMonolithPillar(),
