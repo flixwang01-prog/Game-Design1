@@ -170,11 +170,141 @@
   let waveSpawnTimer = 0;
   let waveClearDelay = 0;
   let bossActive = null;
+  let announceText = '';
   let announceTimer = 0;
   let shakeMag = 0;
   let hitStop = 0;
   let flashOverlay = 0;
   let takeoffTimer = 0;
+
+  /* ------------------------------------------------------------------------
+     STRICT 1:1 NATIVE PIXEL-ART BITMAP FONT (3x5 crisp glyphs, zero blurry CSS!)
+     ------------------------------------------------------------------------ */
+  const PX_FONT = {
+    '0': ['111', '101', '101', '101', '111'],
+    '1': ['010', '110', '010', '010', '111'],
+    '2': ['111', '001', '111', '100', '111'],
+    '3': ['111', '001', '011', '001', '111'],
+    '4': ['101', '101', '111', '001', '001'],
+    '5': ['111', '100', '111', '001', '111'],
+    '6': ['111', '100', '111', '101', '111'],
+    '7': ['111', '001', '001', '010', '010'],
+    '8': ['111', '101', '111', '101', '111'],
+    '9': ['111', '101', '111', '001', '111'],
+    A: ['010', '101', '111', '101', '101'],
+    B: ['110', '101', '110', '101', '110'],
+    C: ['011', '100', '100', '100', '011'],
+    D: ['110', '101', '101', '101', '110'],
+    E: ['111', '100', '110', '100', '111'],
+    F: ['111', '100', '110', '100', '100'],
+    G: ['011', '100', '101', '101', '011'],
+    H: ['101', '101', '111', '101', '101'],
+    I: ['111', '010', '010', '010', '111'],
+    J: ['001', '001', '001', '101', '010'],
+    K: ['101', '101', '110', '101', '101'],
+    L: ['100', '100', '100', '100', '111'],
+    M: ['101', '111', '111', '101', '101'],
+    N: ['110', '101', '101', '101', '101'],
+    O: ['010', '101', '101', '101', '010'],
+    P: ['110', '101', '110', '100', '100'],
+    Q: ['010', '101', '101', '111', '011'],
+    R: ['110', '101', '110', '101', '101'],
+    S: ['011', '100', '010', '001', '110'],
+    T: ['111', '010', '010', '010', '010'],
+    U: ['101', '101', '101', '101', '111'],
+    V: ['101', '101', '101', '101', '010'],
+    W: ['101', '101', '111', '111', '101'],
+    X: ['101', '101', '010', '101', '101'],
+    Y: ['101', '101', '010', '010', '010'],
+    Z: ['111', '001', '010', '100', '111'],
+    '/': ['001', '001', '010', '100', '100'],
+    ':': ['000', '010', '000', '010', '000'],
+    '.': ['000', '000', '000', '000', '010'],
+    '-': ['000', '000', '111', '000', '000'],
+    '+': ['000', '010', '111', '010', '000'],
+    '!': ['010', '010', '010', '000', '010'],
+    '%': ['101', '001', '010', '100', '101'],
+    '[': ['110', '100', '100', '100', '110'],
+    ']': ['011', '001', '001', '001', '011'],
+    ' ': ['000', '000', '000', '000', '000'],
+  };
+
+  function measurePixelText(str) {
+    return Math.max(0, str.length * 4 - 1);
+  }
+
+  function drawPixelText(ctx, text, x, y, color, align = 'left', shadow = '#0d1420') {
+    const s = String(text).toUpperCase();
+    const w = measurePixelText(s);
+    let ox = Math.round(x);
+    if (align === 'center') ox = Math.round(x - w * 0.5);
+    else if (align === 'right') ox = Math.round(x - w);
+    const oy = Math.round(y);
+
+    if (shadow) {
+      ctx.fillStyle = shadow;
+      for (let i = 0; i < s.length; i++) {
+        const g = PX_FONT[s[i]];
+        if (!g) continue;
+        const gx = ox + i * 4;
+        for (let r = 0; r < 5; r++) {
+          const row = g[r];
+          for (let c = 0; c < 3; c++) {
+            if (row[c] === '1') ctx.fillRect(gx + c + 1, oy + r + 1, 1, 1);
+          }
+        }
+      }
+    }
+    ctx.fillStyle = color;
+    for (let i = 0; i < s.length; i++) {
+      const g = PX_FONT[s[i]];
+      if (!g) continue;
+      const gx = ox + i * 4;
+      for (let r = 0; r < 5; r++) {
+        const row = g[r];
+        for (let c = 0; c < 3; c++) {
+          if (row[c] === '1') ctx.fillRect(gx + c, oy + r, 1, 1);
+        }
+      }
+    }
+  }
+
+  function drawPixelPanel(ctx, x, y, w, h, accent = '#d99e3c') {
+    const ix = x | 0;
+    const iy = y | 0;
+    const iw = w | 0;
+    const ih = h | 0;
+    // Chamfered military-aviation instrument housing (tactile gunmetal bezel + corner brackets!)
+    ctx.fillStyle = '#090e17';
+    ctx.fillRect(ix + 2, iy, iw - 4, ih);
+    ctx.fillRect(ix, iy + 2, iw, ih - 4);
+    ctx.fillRect(ix + 1, iy + 1, iw - 2, ih - 2);
+    // Dark gunmetal instrument plate interior
+    ctx.fillStyle = 'rgba(18, 25, 36, 0.90)';
+    ctx.fillRect(ix + 2, iy + 2, iw - 4, ih - 4);
+    // Subtle recessed instrument scanline shading every 3px
+    ctx.fillStyle = 'rgba(10, 15, 24, 0.35)';
+    for (let ry = 4; ry < ih - 3; ry += 3) {
+      ctx.fillRect(ix + 2, iy + ry, iw - 4, 1);
+    }
+    // Beveled brushed steel top/left rim + shadowed bottom/right lip
+    ctx.fillStyle = '#4e5d73';
+    ctx.fillRect(ix + 3, iy + 1, iw - 6, 1);
+    ctx.fillRect(ix + 1, iy + 3, 1, ih - 6);
+    ctx.fillStyle = '#212b3b';
+    ctx.fillRect(ix + 3, iy + ih - 2, iw - 6, 1);
+    ctx.fillRect(ix + iw - 2, iy + 3, 1, ih - 6);
+    // Tactical angled corner mounting brackets (2px L-brackets!)
+    ctx.fillStyle = accent;
+    ctx.fillRect(ix + 1, iy + 1, 3, 1);
+    ctx.fillRect(ix + 1, iy + 1, 1, 3);
+    ctx.fillRect(ix + iw - 4, iy + 1, 3, 1);
+    ctx.fillRect(ix + iw - 2, iy + 1, 1, 3);
+    ctx.fillRect(ix + 1, iy + ih - 2, 3, 1);
+    ctx.fillRect(ix + 1, iy + ih - 4, 1, 3);
+    ctx.fillRect(ix + iw - 4, iy + ih - 2, 3, 1);
+    ctx.fillRect(ix + iw - 2, iy + ih - 4, 1, 3);
+  }
 
   const cam = {
     x: world.helipad.x - viewW * 0.5,
@@ -333,9 +463,9 @@
   }
 
   function announce(text, duration = 2.6) {
-    ui.announcement.textContent = text;
-    ui.announcement.classList.remove('hidden');
+    announceText = String(text);
     announceTimer = duration;
+    ui.announcement.classList.add('hidden');
   }
 
   function addFloatText(x, y, text, color = '#fff0b8') {
@@ -351,8 +481,8 @@
       vx: vx + (Math.random() - 0.5) * 26,
       vy: vy + (Math.random() - 0.5) * 26,
       vz: 4 + Math.random() * 8,
-      size: Math.random() < 0.5 ? 2 : 1.5,
-      color: Math.random() < 0.5 ? '#ffb8d4' : '#ffe6f0',
+      size: Math.random() < 0.55 ? 2 : 1,
+      color: Math.random() < 0.55 ? '#f7b2c8' : '#fce3eb',
       life: 0.95 + Math.random() * 0.7,
       maxLife: 1.6,
       drag: 0.96,
@@ -360,68 +490,141 @@
   }
 
   /* ------------------------------------------------------------------------
-     VOLUMETRIC PIXEL EXPLOSIONS & FIREBALLS (Reference #3 Style!)
+     STRICT 1:1 NATIVE PIXEL-ART VOLUMETRIC EXPLOSIONS (Metal Slug / Ref #3!)
+     1) Bayer-dithered dynamic ground bounce light (via fireLights in world.js)
+     2) Multi-stage 1:1 native integer fireballs & upward licking flame tongues
+     3) Wind-sheared curling smoke column deflected by rotor vortices
+     4) Ballistic tumbling charred shrapnel & blazing embers
      ------------------------------------------------------------------------ */
   function spawnExplosion(x, y, alt, scale = 1, scorchGround = false) {
     sound.playExplosion(scale);
-    shakeMag = Math.max(shakeMag, Math.min(13, 3.2 * scale));
-    world.addShockwave(x, y, 65 * scale + 35, 1.2 * scale);
-    if (scorchGround || alt < 14) {
-      world.stampScorchCrater(x, y, 16 * scale);
+    shakeMag = Math.max(shakeMag, Math.min(14, 3.6 * scale));
+    world.addShockwave(x, y, 78 * scale + 38, 1.3 * scale);
+    if (scorchGround || alt < 16) {
+      world.stampScorchCrater(x, y, 18 * scale);
     }
 
+    // 1. Crisp 1px-plotted shockwave ring
     particles.push({
       kind: 'ring',
       x,
       y,
       alt,
-      r: 4,
-      maxR: 30 * scale + 12,
+      r: 5,
+      maxR: 34 * scale + 14,
       life: 0.34 + scale * 0.08,
       maxLife: 0.34 + scale * 0.08,
-      color: '#ffd98a',
+      color: '#ffdf78',
     });
 
-    // Chunky outlined fiery puffs + rising smoke billows (Reference #3!)
-    const puffCount = Math.round(10 * scale + 6);
-    for (let i = 0; i < puffCount; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const spd = (12 + Math.random() * 48) * Math.sqrt(scale);
-      const isSmoke = i >= puffCount * 0.55;
+    // 2. Colossal Unified 1:1 Native Integer-Scale Fireball Core + Tightly Fused Flame Lobes!
+    const coreStage = scale >= 1.35 ? 4 : scale >= 0.95 ? 3 : 2;
+    const coreLife = 1.05 + scale * 0.16;
+    particles.push({
+      kind: 'fireBall',
+      variant: Math.floor(Math.random() * 3),
+      maxStage: coreStage,
+      x,
+      y,
+      alt: alt + 6,
+      vx: (Math.random() - 0.5) * 4,
+      vy: (Math.random() - 0.5) * 3,
+      vz: 12,
+      life: coreLife,
+      maxLife: coreLife,
+      drag: 0.93,
+    });
+
+    const fireCount = Math.round(6 * scale + 4);
+    for (let i = 0; i < fireCount; i++) {
+      const a = (i * Math.PI * 2) / fireCount + (Math.random() - 0.5) * 0.4;
+      const dist = (4 + Math.random() * 11) * scale;
+      const spd = (6 + Math.random() * 18) * Math.sqrt(scale);
+      const isTongue = i < fireCount * 0.4;
+      const st = isTongue
+        ? Math.max(1, Math.min(3, coreStage - 1))
+        : Math.max(2, Math.min(4, coreStage - (i & 1)));
+      const life = (isTongue ? 0.85 : 0.95) + Math.random() * 0.25;
       particles.push({
-        kind: isSmoke ? 'smokePuff' : 'firePuff',
-        x: x + (Math.random() - 0.5) * 10 * scale,
-        y: y + (Math.random() - 0.5) * 10 * scale,
-        alt: alt + Math.random() * 6,
+        kind: 'fireBall',
+        variant: i % 3,
+        maxStage: st,
+        x: x + Math.cos(a) * dist,
+        y: y + Math.sin(a) * dist * 0.65,
+        alt: alt + (isTongue ? 14 + Math.random() * 14 : 3 + Math.random() * 8),
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        vz: isSmoke ? 16 + Math.random() * 18 : 10 + Math.random() * 24,
-        size: (isSmoke ? 6 : 5) * scale + Math.random() * 5 * scale,
-        color: isSmoke ? '#4f5563' : i % 3 === 0 ? '#fff2a6' : i % 3 === 1 ? '#ff8b2b' : '#e33b1e',
-        life: (isSmoke ? 0.95 : 0.44) + Math.random() * 0.35,
-        maxLife: isSmoke ? 1.25 : 0.72,
+        vy: Math.sin(a) * spd * 0.55,
+        vz: isTongue ? 26 + Math.random() * 20 : 10 + Math.random() * 12,
+        life,
+        maxLife: life,
         drag: 0.92,
       });
     }
 
-    // Crisp flying embers
-    const sparkCount = Math.round(14 * scale + 8);
-    for (let i = 0; i < sparkCount; i++) {
+    // 3. Dark Soot Explosion Backdrop + Warm-Underlit & Ash Billowing Smoke Cap!
+    const smokeCount = Math.round(11 * scale + 6);
+    for (let i = 0; i < smokeCount; i++) {
       const a = Math.random() * Math.PI * 2;
-      const spd = (35 + Math.random() * 135) * Math.sqrt(scale);
+      const spd = (6 + Math.random() * 18) * Math.sqrt(scale);
+      const life = 1.45 + Math.random() * 0.65;
+      const isSoot = i < smokeCount * 0.42;
+      const warm = !isSoot && i < smokeCount * 0.72;
       particles.push({
-        kind: 'spark',
+        kind: 'smokePlume',
+        soot: isSoot,
+        warm,
+        seed: Math.random() * 6.28,
+        variant: i % 3,
+        maxStage: scale >= 1.3 ? 3 : 2,
+        x: x + (Math.random() - 0.5) * 18 * scale,
+        y: y + (Math.random() - 0.5) * 12 * scale,
+        alt: alt + (isSoot ? 10 + Math.random() * 14 : warm ? 14 + Math.random() * 14 : 24 + Math.random() * 18),
+        vx: Math.cos(a) * spd - 16 - Math.random() * 14,
+        vy: Math.sin(a) * spd * 0.55 - 10 - Math.random() * 8,
+        vz: 18 + Math.random() * 20,
+        life,
+        maxLife: life,
+        drag: 0.96,
+      });
+    }
+
+    // 4. Spinning charred armor shrapnel chunks + 5. Blazing flying embers
+    const debrisCount = Math.round(8 * scale + 4);
+    for (let i = 0; i < debrisCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = (42 + Math.random() * 115) * Math.sqrt(scale);
+      particles.push({
+        kind: 'debris',
         x,
         y,
+        alt: alt + 6,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.8,
+        vz: 48 + Math.random() * 54,
+        size: 2 + Math.round(Math.random() * 2),
+        life: 0.65 + Math.random() * 0.4,
+        maxLife: 1.0,
+        drag: 0.97,
+      });
+    }
+
+    const sparkCount = Math.round(24 * scale + 12);
+    for (let i = 0; i < sparkCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = (40 + Math.random() * 155) * Math.sqrt(scale);
+      particles.push({
+        kind: 'spark',
+        x: x + (Math.random() - 0.5) * 8,
+        y: y + (Math.random() - 0.5) * 8,
         alt: alt + 4,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
-        vz: (Math.random() - 0.2) * 34,
-        size: 1.5 + Math.random() * 2,
-        color: i % 2 === 0 ? '#fff4b8' : '#ff6c2b',
-        life: 0.35 + Math.random() * 0.32,
-        maxLife: 0.65,
-        drag: 0.94,
+        vz: 18 + Math.random() * 44,
+        size: Math.random() < 0.42 ? 2 : 1,
+        color: i % 3 === 0 ? '#fff9d6' : i % 3 === 1 ? '#ffcc42' : '#ff5924',
+        life: 0.35 + Math.random() * 0.42,
+        maxLife: 0.75,
+        drag: 0.95,
       });
     }
   }
@@ -438,7 +641,7 @@
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
         vz: (Math.random() - 0.3) * 20,
-        size: 1.5 + Math.random() * 1.5,
+        size: Math.random() < 0.5 ? 2 : 1,
         color,
         life: 0.16 + Math.random() * 0.16,
         maxLife: 0.32,
@@ -447,7 +650,7 @@
     }
   }
 
-  // Surface-aware rotor downwash effects (Grass clippings, Water spray, Snow powder!)
+  // Surface-aware rotor downwash effects (Sakura Petals & Grass Blades, Frothy Water Spray, Fluffy Snow Mist!)
   function spawnRotorSurfaceEffects(vortices) {
     for (let i = 0; i < Math.min(2, vortices.length); i++) {
       const v = vortices[i];
@@ -455,43 +658,66 @@
       const t = world.getTerrainAt(v.x, v.y);
       if (t === 0 || t === 1) continue;
 
-      const emitCount = t === T_WATER ? 2 : t === T_SNOW ? 2 : 1;
-      for (let k = 0; k < emitCount; k++) {
-        if (Math.random() > v.strength * 0.62) continue;
+      // Over snow: kick up fluffy, opaque billowing snow-powder mist clouds (ZERO spirograph lines!)
+      if (t === T_SNOW && Math.random() < v.strength * 0.52) {
         const a = Math.random() * Math.PI * 2;
-        const r = 8 + Math.random() * 26;
+        const r = 10 + Math.random() * 22;
+        const nx = Math.cos(a);
+        const ny = Math.sin(a);
+        const spd = 28 + v.strength * 30;
+        particles.push({
+          kind: 'snowPuff',
+          variant: Math.floor(Math.random() * 3),
+          maxStage: Math.random() < 0.55 ? 1 : 2,
+          x: v.x + nx * r,
+          y: v.y + ny * r * 0.9,
+          alt: 2 + Math.random() * 6,
+          vx: (nx * 0.65 - ny * v.dir * 0.95) * spd,
+          vy: (ny * 0.65 + nx * v.dir * 0.95) * spd,
+          vz: 8 + Math.random() * 8,
+          life: 0.55 + Math.random() * 0.35,
+          maxLife: 0.9,
+          drag: 0.94,
+        });
+      }
+
+      const emitCount = t === T_WATER ? 4 : t === T_SNOW ? 2 : 2;
+      for (let k = 0; k < emitCount; k++) {
+        if (Math.random() > v.strength * 0.72) continue;
+        const a = Math.random() * Math.PI * 2;
+        const r = 10 + Math.random() * 34;
         const px = v.x + Math.cos(a) * r;
         const py = v.y + Math.sin(a) * r;
         const nx = Math.cos(a);
         const ny = Math.sin(a);
-        const speed = 36 + v.strength * 40;
+        const speed = 34 + v.strength * 44;
 
-        let col = Math.random() < 0.3 ? '#ffb8d2' : '#dcf274'; // meadow grass & sakura petals
-        let size = 1.6;
+        let col = Math.random() < 0.45 ? '#f7b2c8' : Math.random() < 0.55 ? '#dce864' : '#9ed458';
+        let size = Math.random() < 0.45 ? 2 : 1;
         if (t === T_WATER) {
-          col = Math.random() < 0.65 ? '#e6fdff' : '#7ef0ff'; // sparkling water spray droplets!
-          size = 1.8;
+          col = Math.random() < 0.68 ? '#eefeff' : '#8ae4f0';
+          size = Math.random() < 0.55 ? 2 : 1;
         } else if (t === T_SNOW) {
-          col = Math.random() < 0.7 ? '#f4fbff' : '#b7d6eb'; // snow-powder spiral!
-          size = 2.2;
+          col = Math.random() < 0.75 ? '#ffffff' : '#cde4f5';
+          size = 2;
         } else if (t === 3) {
-          col = '#f5a349'; // autumn leaf
+          col = '#f09e44';
         } else if (t === T_PAD) {
-          col = '#72f2ff'; // subtle magnetic pad spark/dust
+          col = '#d4b888';
         }
 
         particles.push({
           kind: 'spark',
           x: px,
           y: py,
-          alt: 2 + Math.random() * 6,
-          vx: (nx * 0.65 - ny * v.dir * 0.98) * speed,
-          vy: (ny * 0.65 + nx * v.dir * 0.98) * speed,
-          vz: t === T_WATER ? 16 + Math.random() * 14 : 9 + Math.random() * 12,
+          alt: 2 + Math.random() * 8,
+          vx: (nx * 0.48 - ny * v.dir * 1.12) * speed,
+          vy: (ny * 0.48 + nx * v.dir * 1.12) * speed,
+          vz: t === T_WATER ? 16 + Math.random() * 14 : 10 + Math.random() * 12,
           size,
           color: col,
-          life: 0.32 + Math.random() * 0.38,
-          maxLife: 0.7,
+          life: 0.36 + Math.random() * 0.42,
+          maxLife: 0.78,
           drag: 0.94,
         });
       }
@@ -550,17 +776,17 @@
 
     const isBossWave = w % 4 === 0;
     if (isBossWave) {
-      announce(`⚠ 警报 · 第 ${w} 波 · 天穹巨鲸旗舰入侵 ⚠`, 3.4);
+      announce(`WARNING // WAVE ${String(w).padStart(2, '0')} LEVIATHAN FLAGSHIP`, 3.4);
       spawnLeviathanBoss(w);
       for (let i = 0; i < 4 + w; i++) {
         waveSpawnQueue.push(i % 3 === 0 ? 'valkyrie' : 'dart');
       }
     } else {
       const names = [
-        '晶樱风原截击战',
-        '冰脊霜谷雪原装甲突袭',
-        '生态穹顶与古铜穹门攻防',
-        '磁浮云桥全面总攻',
+        'SAKURA WIND-MEADOW',
+        'SNOW VALLEY ARMOR RAID',
+        'BIODOME & CITADEL',
+        'SKY-BRIDGE ASSAULT',
       ];
       announce(`WAVE ${String(w).padStart(2, '0')} // ${names[(w - 1) % names.length]}`, 2.5);
 
@@ -952,7 +1178,7 @@
       }
       bossActive = null;
       ui.bossBar.classList.add('hidden');
-      announce('★ 天穹巨鲸已击坠 · 空域制空权确立 ★', 3.4);
+      announce('LEVIATHAN DOWN // AIR SUPERIORITY SECURED!', 3.4);
     } else if (scale > 1.2) {
       hitStop = 0.025;
     }
@@ -1082,7 +1308,7 @@
     }
     ui.upgradeOverlay.classList.add('hidden');
     mode = 'playing';
-    announce(`武装模块装载完成 // ${UPGRADES.find((u) => u.id === id).name}`, 2.1);
+    announce(`UPGRADE INSTALLED // ${id.toUpperCase()} LV.${player.upgrades[id]}`, 2.1);
   }
 
   /* ------------------------------------------------------------------------
@@ -1098,29 +1324,29 @@
 
     if (announceTimer > 0) {
       announceTimer -= dt;
-      if (announceTimer <= 0) ui.announcement.classList.add('hidden');
+      if (announceTimer <= 0) announceText = '';
     }
 
     if (flashOverlay > 0) flashOverlay = Math.max(0, flashOverlay - dt * 1.8);
     if (shakeMag > 0) shakeMag = Math.max(0, shakeMag - dt * 22);
 
-    // Title showcase: Galefalcon-X hovers right over lush sakura meadow beside the river,
-    // immediately demonstrating twin counter-rotating wind eyes + spinning rotors + windsock!
+    // Title showcase: Galefalcon-X hovers right in the unbroken Sakura Wind-Meadow clearing
+    // beside the turquoise river & windsock — showcasing dense twin wind eyes immediately!
     if (mode === 'title') {
-      player.x = world.helipad.x + 115;
-      player.y = world.helipad.y - 18;
+      player.x = 740;
+      player.y = 1020;
       player.angle = -Math.PI * 0.16;
-      player.rpm = 0.88;
-      player.rotorAngle += dt * 26;
+      player.rpm = 0.92;
+      player.rotorAngle += dt * 28;
       player.alt = 8 + Math.sin(time * 2.4) * 1.5;
       player.hoverMode = true;
       const vortices = getPlayerRotorVortices();
       world.update(dt, time, vortices, spawnPetal);
       spawnRotorSurfaceEffects(vortices);
 
-      cam.x = clamp(player.x - viewW * 0.5 + Math.sin(time * 0.25) * 18, 0, WORLD_W - viewW);
-      cam.y = clamp(player.y - viewH * 0.28 + Math.cos(time * 0.22) * 8, 0, WORLD_H - viewH);
-      updateParticles(dt);
+      cam.x = clamp(player.x - viewW * 0.5 + Math.sin(time * 0.25) * 14, 0, WORLD_W - viewW);
+      cam.y = clamp(player.y - viewH * 0.29 + Math.cos(time * 0.22) * 6, 0, WORLD_H - viewH);
+      updateParticles(dt, vortices);
       sound.updateFlightAudio(0, 0, false, false, true);
       return;
     }
@@ -1139,7 +1365,7 @@
 
       cam.x += (clamp(player.x - viewW * 0.5, 0, WORLD_W - viewW) - cam.x) * Math.min(1, dt * 5);
       cam.y += (clamp(player.y - viewH * 0.5, 0, WORLD_H - viewH) - cam.y) * Math.min(1, dt * 5);
-      updateParticles(dt);
+      updateParticles(dt, vortices);
       sound.updateFlightAudio(player.rpm, 0.2, true, false, false);
 
       if (takeoffTimer >= 1.35) {
@@ -1150,7 +1376,7 @@
           // Spawn a couple scenic patrolling tanks in Free Flight too so Snow Valley feels alive!
           spawnGroundTank(0, 1);
           spawnGroundTank(1, 1);
-          announce('自由巡航模式 · 掠过晶樱草海、碧溪水面或北方雪原坦克编队', 3.6);
+          announce('FREE FLIGHT // EXPLORE MEADOW, RIVER & SNOW VALLEY', 3.4);
         }
       }
       return;
@@ -1179,7 +1405,7 @@
     updateBullets(dt);
     updateMissiles(dt);
     updatePickups(dt);
-    updateParticles(dt);
+    updateParticles(dt, vortices);
 
     const lookX = (mouse.sx - viewW * 0.5) * 0.14;
     const lookY = (mouse.sy - viewH * 0.5) * 0.14;
@@ -1419,21 +1645,40 @@
       w.life -= dt;
       w.smokeTimer -= dt;
       if (w.smokeTimer <= 0) {
-        w.smokeTimer = 0.14;
+        w.smokeTimer = 0.085;
+        // Dense overlapping wind-sheared smoke column (non-outlined puffs fuse into ONE sculptural plume!)
         particles.push({
-          kind: 'smokePuff',
-          x: w.x + (Math.random() - 0.5) * 8,
-          y: w.y + (Math.random() - 0.5) * 8,
-          alt: 8,
-          vx: 14 + (Math.random() - 0.5) * 8,
-          vy: -12 + (Math.random() - 0.5) * 8,
-          vz: 18,
-          size: 5 + Math.random() * 4,
-          color: Math.random() < 0.25 ? '#ff7d29' : '#4a505e',
-          life: 1.1,
-          maxLife: 1.1,
-          drag: 0.96,
+          kind: 'smokePlume',
+          warm: Math.random() < 0.35,
+          seed: Math.random() * 6.28,
+          variant: Math.floor(Math.random() * 3),
+          maxStage: Math.random() < 0.45 ? 2 : 3,
+          x: w.x - 2 + (Math.random() - 0.5) * 6,
+          y: w.y + (Math.random() - 0.5) * 4,
+          alt: 10,
+          vx: -25 + (Math.random() - 0.5) * 7,
+          vy: -14 + (Math.random() - 0.5) * 5,
+          vz: 22,
+          life: 1.65,
+          maxLife: 1.65,
+          drag: 0.985,
         });
+        if (Math.random() < 0.65) {
+          particles.push({
+            kind: 'fireBall',
+            variant: Math.floor(Math.random() * 3),
+            maxStage: Math.random() < 0.5 ? 1 : 0,
+            x: w.x - 2 + (Math.random() - 0.5) * 5,
+            y: w.y + (Math.random() - 0.5) * 3,
+            alt: 8,
+            vx: -7 + (Math.random() - 0.5) * 5,
+            vy: -4 + (Math.random() - 0.5) * 4,
+            vz: 14,
+            life: 0.42,
+            maxLife: 0.42,
+            drag: 0.94,
+          });
+        }
       }
       if (w.life <= 0) wrecks.splice(i, 1);
     }
@@ -1896,7 +2141,8 @@
     }
   }
 
-  function updateParticles(dt) {
+  function updateParticles(dt, vortices) {
+    const vCount = vortices ? vortices.length : 0;
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;
@@ -1908,9 +2154,58 @@
         const t = 1 - p.life / p.maxLife;
         p.r = 4 + (p.maxR - 4) * t;
       } else {
+        // Rotor downwash + natural turbulent wind-curl twist smoke plumes organically!
+        if (p.kind === 'smokePlume') {
+          const seed = p.seed || 0;
+          const age = 1 - clamp(p.life / p.maxLife, 0, 1);
+          p.vx += Math.sin(time * 3.1 + seed + age * 4.5) * 24 * dt;
+          p.vy += Math.cos(time * 2.4 + seed + age * 3.8) * 14 * dt;
+          if (vCount > 0) {
+            for (let v = 0; v < vCount; v++) {
+              const vor = vortices[v];
+              if (vor.strength < 0.25) continue;
+              const dx = p.x - vor.x;
+              const dy = p.y - vor.y;
+              const d2 = dx * dx + dy * dy;
+              const rMax = vor.radius * 1.45;
+              if (d2 < rMax * rMax && d2 > 4) {
+                const d = Math.sqrt(d2);
+                const f = (1 - d / rMax) * vor.strength * 145 * dt;
+                const nx = dx / d;
+                const ny = dy / d;
+                p.vx += (nx * 0.85 - ny * vor.dir * 0.65) * f;
+                p.vy += (ny * 0.85 + nx * vor.dir * 0.65) * f;
+              }
+            }
+          }
+        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.alt = Math.max(0, (p.alt || 0) + (p.vz || 0) * dt);
+        if (p.kind === 'debris') {
+          p.vz -= 130 * dt; // Ballistic gravity arc!
+          p.alt = Math.max(0, (p.alt || 0) + p.vz * dt);
+          if (p.alt === 0) {
+            p.vx *= 0.6;
+            p.vy *= 0.6;
+          } else if (Math.random() < 0.45) {
+            particles.push({
+              kind: 'spark',
+              x: p.x,
+              y: p.y,
+              alt: p.alt,
+              vx: 0,
+              vy: 0,
+              vz: 4,
+              size: 1,
+              color: '#ff9c38',
+              life: 0.18,
+              maxLife: 0.18,
+              drag: 0.9,
+            });
+          }
+        } else {
+          p.alt = Math.max(0, (p.alt || 0) + (p.vz || 0) * dt);
+        }
         p.vx *= Math.pow(p.drag || 0.92, dt * 60);
         p.vy *= Math.pow(p.drag || 0.92, dt * 60);
       }
@@ -1956,9 +2251,35 @@
     // 2. Terrain, Concentric Twin-Rotor Water Ripples, Lake Reflections & Waterfalls
     world.renderTerrain(ctx, cx, cy, viewW, viewH, time, reflectList);
 
-    // 3. 52,000+ Vortex-Shaded Grass Blades (Dark Emerald Basin + Lime-Gold Crest!)
+    // 3. Restful Clustered Meadow + Swirling Twin Wind Eyes + Pixel-Dithered Fire Bounce Light!
     const vortices = getPlayerRotorVortices();
-    world.updateAndRenderGrass(ctx, cx, cy, viewW, viewH, lastDt, time, vortices);
+    const fireLights = [];
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (p.kind !== 'fireBall') continue;
+      const ratio = clamp(p.life / p.maxLife, 0, 1);
+      if (ratio < 0.12) continue;
+      const st = p.maxStage || 2;
+      if (st >= 2 && fireLights.length < 10) {
+        fireLights.push({
+          x: p.x,
+          y: p.y,
+          r: 26 + st * 14,
+          intensity: Math.min(1.0, ratio * 1.45),
+        });
+      }
+    }
+    for (let i = 0; i < wrecks.length; i++) {
+      if (fireLights.length < 12) {
+        fireLights.push({
+          x: wrecks[i].x,
+          y: wrecks[i].y,
+          r: 32,
+          intensity: 0.62 + Math.sin(time * 9 + i) * 0.14,
+        });
+      }
+    }
+    world.updateAndRenderGrass(ctx, cx, cy, viewW, viewH, lastDt, time, vortices, fireLights);
 
     // 4. Cast Ground Shadows
     const visibleProps = world.getVisibleProps(cx, cy, viewW, viewH);
@@ -1988,11 +2309,16 @@
         alpha: overAbyss ? 0.14 : 0.32,
       });
     }
+    // Player unified single-pass altitude-offset cast shadow (unmistakable hovering height!)
     const playerOverAbyss = world.getTerrainAt(player.x, player.y) === 0;
-    sprites.drawStackShadow(ctx, sprites.galefalcon, player.x - cx, player.y - cy, {
+    const shAlt = playerOverAbyss ? player.alt + 52 : player.alt + 10;
+    const shAlpha = playerOverAbyss ? 0.16 : 0.42;
+    sprites.drawTiltrotorShadow(ctx, sprites.galefalcon, player.x - cx, player.y - cy, {
       angle: player.angle,
-      alt: playerOverAbyss ? player.alt + 54 : player.alt,
-      alpha: playerOverAbyss ? 0.14 : 0.38,
+      alt: shAlt,
+      alpha: shAlpha,
+      wingSpan: 27,
+      rotorRadius: 16,
     });
 
     // 5. Shimmering Pickups
@@ -2069,6 +2395,9 @@
     // Animated Airfield Windsocks!
     world.renderWindsocks(ctx, cx, cy, viewW, viewH, time);
 
+    // 6.5 Low-Altitude Rotor Snow-Powder Mist Puffs (rendered CLEANLY BENEATH airborne aircraft!)
+    renderGroundMist(ctx, cx, cy);
+
     // 7. Airborne Entities
     const airList = [];
     airList.push({ sort: player.alt * 10 + player.y * 0.01, kind: 'player' });
@@ -2131,15 +2460,10 @@
       renderReticleAndLocks(ctx, cx, cy);
     }
 
-    ctx.font = 'bold 9px monospace';
-    ctx.textAlign = 'center';
     for (let i = 0; i < floatTexts.length; i++) {
       const ft = floatTexts[i];
       ctx.globalAlpha = clamp(ft.life * 1.4, 0, 1);
-      ctx.fillStyle = '#0d1524';
-      ctx.fillText(ft.text, Math.round(ft.x - cx) + 1, Math.round(ft.y - cy) + 1);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, Math.round(ft.x - cx), Math.round(ft.y - cy));
+      drawPixelText(ctx, ft.text, Math.round(ft.x - cx), Math.round(ft.y - cy), ft.color, 'center');
     }
     ctx.globalAlpha = 1;
 
@@ -2148,9 +2472,28 @@
       ctx.fillRect(0, 0, viewW, viewH);
     }
 
-    if (!ui.hudBottom.classList.contains('hidden')) {
-      renderMinimap();
+    // 11. Strict 1:1 Native Pixel-Art Avionics HUD & Tactical Radar (ZERO HTML/CSS clash!)
+    if (mode !== 'title') {
+      renderPixelHud(ctx);
     }
+  }
+
+  function renderGroundMist(ctx, cx, cy) {
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (p.kind !== 'snowPuff') continue;
+      const ratio = clamp(p.life / p.maxLife, 0, 1);
+      const age = 1 - ratio;
+      const maxSt = Math.min(sprites.snowPuffStages.length - 1, p.maxStage !== undefined ? p.maxStage : 1);
+      const st = ratio < 0.25 ? Math.max(0, maxSt - 1) : Math.min(maxSt, Math.floor(age * (maxSt + 1.2)));
+      const variants = sprites.snowPuffStages[st];
+      const img = variants[(p.variant || 0) % variants.length];
+      const px = Math.round(p.x - cx - img.width * 0.5);
+      const py = Math.round(p.y - cy - (p.alt || 0) - img.height * 0.5);
+      ctx.globalAlpha = ratio < 0.28 ? ratio * 2.2 : 0.72;
+      ctx.drawImage(img, px, py);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function renderEnemy(ctx, e, cx, cy) {
@@ -2299,30 +2642,79 @@
       ctx.fillRect(bx - 1, by - 1, 2, 2);
     }
 
-    // Particles, Outlined Fireballs & Smoke Billows!
+    // 1) Billowing Fusing Turbulent 1:1 Native Pixel Smoke Columns (soot backdrop, warm charcoal, sunlit ash!)
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
+      if (p.kind !== 'smokePlume') continue;
+      const ratio = clamp(p.life / p.maxLife, 0, 1);
+      const age = 1 - ratio;
+      const sheet = p.soot
+        ? sprites.smokeSootStages
+        : p.warm && ratio > 0.65
+        ? sprites.smokeWarmStages
+        : sprites.smokeStages;
+      const maxSt = Math.min(sheet.length - 1, p.maxStage !== undefined ? p.maxStage : 2);
+      const st =
+        ratio < 0.22
+          ? Math.max(0, maxSt - 1)
+          : Math.min(maxSt, Math.floor(age * (maxSt + 1.2)));
+      const variants = sheet[st];
+      const img = variants[(p.variant || 0) % variants.length];
+      const px = Math.round(p.x - cx - img.width * 0.5);
+      const py = Math.round(p.y - cy - (p.alt || 0) - img.height * 0.5);
+      ctx.globalAlpha = ratio < 0.22 ? ratio * 2.8 : ratio < 0.42 ? 0.78 : 0.94;
+      ctx.drawImage(img, px, py);
+    }
+
+    // 2) Sculptural Soot-Rimmed Volumetric Incandescent Pixel Fireballs!
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (p.kind !== 'fireBall') continue;
+      const ratio = clamp(p.life / p.maxLife, 0, 1);
+      const maxSt = Math.min(sprites.fireballStages.length - 1, p.maxStage !== undefined ? p.maxStage : 3);
+      const curve = ratio > 0.45 ? 1.0 : Math.sin((ratio / 0.45) * Math.PI * 0.5);
+      const st = Math.max(0, Math.min(maxSt, Math.round(curve * maxSt)));
+      const variants = sprites.fireballStages[st];
+      const img = variants[(p.variant || 0) % variants.length];
+      const px = Math.round(p.x - cx - img.width * 0.5);
+      const py = Math.round(p.y - cy - (p.alt || 0) - img.height * 0.5);
+      ctx.globalAlpha = ratio < 0.14 ? 0.7 : 1.0;
+      ctx.drawImage(img, px, py);
+    }
+
+    // 3) Pixel shockwave rings, streaking fiery debris arcs & blazing sparks!
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (p.kind === 'smokePlume' || p.kind === 'fireBall' || p.kind === 'snowPuff') continue;
       const px = Math.round(p.x - cx);
       const py = Math.round(p.y - cy - (p.alt || 0));
       if (p.kind === 'ring') {
         const a = clamp(p.life / p.maxLife, 0, 1);
-        ctx.save();
-        ctx.strokeStyle = p.color;
-        ctx.globalAlpha = a * 0.85;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(px, py, p.r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      } else if (p.kind === 'firePuff' || p.kind === 'smokePuff') {
-        const ratio = clamp(p.life / p.maxLife, 0, 1);
-        const s = Math.max(2, Math.round(p.size * (p.kind === 'smokePuff' ? 0.7 + (1 - ratio) * 0.6 : ratio + 0.35)));
-        ctx.globalAlpha = p.kind === 'smokePuff' ? ratio * 0.78 : Math.min(1, ratio * 1.4);
-        // Dark crisp pixel outline around fireball puffs (Reference #3!)
-        ctx.fillStyle = '#1f161a';
-        ctx.fillRect(px - (s >> 1) - 1, py - (s >> 1) - 1, s + 2, s + 2);
         ctx.fillStyle = p.color;
-        ctx.fillRect(px - (s >> 1), py - (s >> 1), s, s);
+        ctx.globalAlpha = a * 0.82;
+        const steps = Math.max(20, Math.round(p.r * 2.4));
+        for (let s = 0; s < steps; s++) {
+          const ang = (s * Math.PI * 2) / steps;
+          ctx.fillRect(Math.round(px + Math.cos(ang) * p.r), Math.round(py + Math.sin(ang) * p.r), 1, 1);
+        }
+      } else if (p.kind === 'debris') {
+        const s = Math.max(2, p.size | 0);
+        const a = clamp(p.life * 2, 0, 1);
+        ctx.globalAlpha = a;
+        // Crisp bright smoke/ember streak trailing behind flying blast shrapnel!
+        const spd = Math.hypot(p.vx, p.vy - (p.vz || 0));
+        if (spd > 28 && p.alt > 2) {
+          const dx = -p.vx / spd;
+          const dy = -(p.vy - (p.vz || 0) * 0.8) / spd;
+          for (let t = 1; t <= 5; t++) {
+            ctx.fillStyle = t <= 2 ? '#ffe596' : t <= 3 ? '#f0863a' : '#cfd8e4';
+            ctx.fillRect(Math.round(px + dx * t * 2.2), Math.round(py + dy * t * 2.2), t <= 3 ? 2 : 1, t <= 3 ? 2 : 1);
+          }
+        }
+        ctx.fillStyle = '#191418';
+        ctx.fillRect(px - 1, py - 1, s + 2, s + 2);
+        ctx.fillStyle = '#635045';
+        ctx.fillRect(px, py, s, s);
       } else {
         const s = Math.max(1, Math.round(p.size));
         ctx.fillStyle = p.color;
@@ -2338,120 +2730,314 @@
       const t = lockedTargets[i].ref;
       const sx = Math.round(t.x - cx);
       const sy = Math.round(t.y - cy - (t.alt || 12) - 6);
-      const r = t.radius + 7;
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.rotate(time * 3.2);
-      ctx.strokeStyle = '#ff6b42';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(-r * 0.65, -r * 0.65, r * 1.3, r * 1.3);
-      ctx.restore();
+      const r = Math.round(t.radius * 0.75 + 5 + Math.sin(time * 10) * 1.5);
+      ctx.fillStyle = '#101826';
+      ctx.fillRect(sx - r - 1, sy - r - 1, 5, 2);
+      ctx.fillRect(sx + r - 4, sy - r - 1, 5, 2);
+      ctx.fillRect(sx - r - 1, sy + r - 1, 5, 2);
+      ctx.fillRect(sx + r - 4, sy + r - 1, 5, 2);
+      ctx.fillStyle = '#ff6338';
+      ctx.fillRect(sx - r, sy - r, 3, 1);
+      ctx.fillRect(sx - r, sy - r, 1, 3);
+      ctx.fillRect(sx + r - 3, sy - r, 3, 1);
+      ctx.fillRect(sx + r - 1, sy - r, 1, 3);
+      ctx.fillRect(sx - r, sy + r - 1, 3, 1);
+      ctx.fillRect(sx - r, sy + r - 3, 1, 3);
+      ctx.fillRect(sx + r - 3, sy + r - 1, 3, 1);
+      ctx.fillRect(sx + r - 1, sy + r - 3, 1, 3);
     }
 
+    // Crisp, Slim, Non-Crowding Aviation Gun-Sight Reticle (fine 1px open brackets + luminous pip!)
     const mx = Math.round(mouse.sx);
     const my = Math.round(mouse.sy);
-    ctx.strokeStyle = '#f5ebd6';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(mx, my, 9, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#e85a34';
-    ctx.fillRect(mx - 1, my - 1, 2, 2);
-    ctx.fillStyle = '#f5ebd6';
-    ctx.fillRect(mx - 14, my, 4, 1);
-    ctx.fillRect(mx + 11, my, 4, 1);
-    ctx.fillRect(mx, my - 14, 1, 4);
-    ctx.fillRect(mx, my + 11, 1, 4);
-  }
+    // Subtle dark drop shadow (+1,+1) so fine 1px sight reads effortlessly over snow, grass, water & rock
+    ctx.fillStyle = 'rgba(12, 20, 32, 0.78)';
+    ctx.fillRect(mx - 6, my - 6, 4, 2);
+    ctx.fillRect(mx - 6, my - 6, 2, 4);
+    ctx.fillRect(mx + 4, my - 6, 4, 2);
+    ctx.fillRect(mx + 6, my - 6, 2, 4);
+    ctx.fillRect(mx - 6, my + 6, 4, 2);
+    ctx.fillRect(mx - 6, my + 4, 2, 4);
+    ctx.fillRect(mx + 4, my + 6, 4, 2);
+    ctx.fillRect(mx + 6, my + 4, 2, 4);
+    ctx.fillRect(mx - 1, my - 1, 3, 3);
 
-  function renderMinimap() {
-    miniCtx.imageSmoothingEnabled = false;
-    miniCtx.drawImage(world.minimapCanvas, 0, 0);
-    const sx = 148 / WORLD_W;
-    const sy = 128 / WORLD_H;
-
-    miniCtx.fillStyle = '#f2b749';
-    miniCtx.fillRect(Math.round(world.helipad.x * sx) - 2, Math.round(world.helipad.y * sy) - 2, 4, 4);
-
-    miniCtx.fillStyle = '#ff9840';
-    for (let i = 0; i < turrets.length; i++) {
-      miniCtx.fillRect(Math.round(turrets[i].x * sx) - 1, Math.round(turrets[i].y * sy) - 1, 3, 3);
-    }
-    miniCtx.fillStyle = '#f0d27a';
-    for (let i = 0; i < tanks.length; i++) {
-      miniCtx.fillRect(Math.round(tanks[i].x * sx) - 1, Math.round(tanks[i].y * sy) - 1, 3, 3);
-    }
-
-    for (let i = 0; i < enemies.length; i++) {
-      const e = enemies[i];
-      if (e.type === 'boss') {
-        miniCtx.fillStyle = Math.sin(time * 10) > 0 ? '#ff4430' : '#ffd866';
-        miniCtx.fillRect(Math.round(e.x * sx) - 3, Math.round(e.y * sy) - 3, 6, 6);
-      } else {
-        miniCtx.fillStyle = '#ff5738';
-        miniCtx.fillRect(Math.round(e.x * sx) - 1, Math.round(e.y * sy) - 1, 2, 2);
-      }
-    }
-
-    const px = Math.round(player.x * sx);
-    const py = Math.round(player.y * sy);
-    miniCtx.strokeStyle = 'rgba(245, 235, 214, 0.45)';
-    miniCtx.lineWidth = 1;
-    miniCtx.strokeRect(
-      Math.round(cam.x * sx),
-      Math.round(cam.y * sy),
-      Math.round(viewW * sx),
-      Math.round(viewH * sy)
-    );
-    miniCtx.fillStyle = '#73f5ff';
-    miniCtx.fillRect(px - 2, py - 2, 4, 4);
+    // Fine 1px warm ivory corner sight arcs
+    ctx.fillStyle = '#fff9e8';
+    ctx.fillRect(mx - 6, my - 6, 3, 1);
+    ctx.fillRect(mx - 6, my - 6, 1, 3);
+    ctx.fillRect(mx + 4, my - 6, 3, 1);
+    ctx.fillRect(mx + 6, my - 6, 1, 3);
+    ctx.fillRect(mx - 6, my + 6, 3, 1);
+    ctx.fillRect(mx - 6, my + 4, 1, 3);
+    ctx.fillRect(mx + 4, my + 6, 3, 1);
+    ctx.fillRect(mx + 6, my + 4, 1, 3);
+    // Fine 1px signal-vermilion center aim pip
+    ctx.fillStyle = '#ff5428';
+    ctx.fillRect(mx, my, 1, 1);
   }
 
   /* ------------------------------------------------------------------------
-     HUD DOM SYNC
+     SLEEK, AIRY DIEGETIC PIXEL-ART AVIATION HUD (Leaves 93%+ of Canvas Open!)
      ------------------------------------------------------------------------ */
-  function updateHudDom() {
-    ui.hullFill.style.width = `${clamp((player.hp / player.maxHp) * 100, 0, 100)}%`;
-    ui.hullText.textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
-    ui.boostFill.style.width = `${clamp((player.boost / player.maxBoost) * 100, 0, 100)}%`;
+  function getZoneCode(x, y) {
+    const t = world.getTerrainAt(x, y);
+    if (t === 8) return 'SKY BRIDGE';
+    if (t === 0 || t === 1) return 'SKY CHASM';
+    if (t === T_WATER) return y < 560 ? 'FROST LAKE' : 'JADE RIVER';
+    if (t === T_PAD) return 'AERODROME';
+    if (Math.hypot(x - world.bioDistrict.x, y - world.bioDistrict.y) < 185) return 'BIODOME';
+    if (t === T_SNOW || t === 5 || y < 650) return 'SNOW VALLEY';
+    if (x > 1360) return 'CITADEL';
+    return 'WIND MEADOW';
+  }
 
-    ui.altBadge.textContent = player.hoverMode
-      ? `低空风眼 ${Math.round(player.alt)}M`
-      : `巡航 ${Math.round(player.alt)}M`;
-    ui.altBadge.className = `mode-tag ${player.hoverMode ? 'hover' : 'cruise'}`;
-    ui.slotRotor.className = `weap-slot ${player.hoverMode ? 'active' : ''}`;
-    ui.rotorModeLabel.textContent = player.hoverMode ? '双风眼开启' : '高空巡航';
+  function drawHudIconGunship(ctx, x, y) {
+    ctx.fillStyle = '#e8dfc9';
+    ctx.fillRect(x + 3, y + 1, 3, 5);
+    ctx.fillRect(x + 1, y + 2, 7, 2);
+    ctx.fillStyle = '#e84622';
+    ctx.fillRect(x + 4, y, 1, 1);
+    ctx.fillStyle = '#75daf0';
+    ctx.fillRect(x, y + 1, 2, 1);
+    ctx.fillRect(x + 7, y + 1, 2, 1);
+  }
 
-    ui.hudZone.textContent = world.getZoneName(player.x, player.y);
+  function drawHudIconThruster(ctx, x, y) {
+    ctx.fillStyle = '#53c8dc';
+    ctx.fillRect(x + 1, y + 1, 4, 2);
+    ctx.fillRect(x + 3, y, 3, 4);
+    ctx.fillStyle = '#e0fdff';
+    ctx.fillRect(x + 4, y + 1, 2, 2);
+  }
 
-    ui.primaryName.textContent = `转管机炮 Lv.${player.upgrades.gatling}`;
-    const mCap = 4 + (player.upgrades.missile - 1) * 2;
-    ui.missileName.textContent =
-      lockedTargets.length > 0 ? `已锁定 ×${lockedTargets.length}` : `蜂群导弹 ×${mCap}`;
-    const cdPct = player.missileCd > 0 ? 1 - player.missileCd / player.missileMaxCd : 1;
-    ui.missileCdFill.style.width = `${clamp(cdPct * 100, 0, 100)}%`;
+  function drawHudIconGatling(ctx, x, y) {
+    ctx.fillStyle = '#9aa8ba';
+    ctx.fillRect(x, y + 1, 4, 4);
+    ctx.fillStyle = '#f2ece0';
+    ctx.fillRect(x + 4, y + 1, 5, 1);
+    ctx.fillRect(x + 4, y + 3, 5, 1);
+    ctx.fillStyle = '#ffbe4f';
+    ctx.fillRect(x + 9, y + 2, 1, 1);
+  }
 
-    if (mode === 'freeflight') {
-      ui.hudWave.textContent = 'FREE FLIGHT';
-      ui.hudRemaining.textContent = '自由巡航观赏';
-    } else {
-      ui.hudWave.textContent = `WAVE ${String(wave).padStart(2, '0')}`;
-      ui.hudRemaining.textContent = `敌机 ${enemies.length + waveSpawnQueue.length} · 装甲 ${tanks.length}`;
+  function drawHudIconMissile(ctx, x, y, ready) {
+    ctx.fillStyle = ready ? '#f2ece0' : '#6c7a8c';
+    ctx.fillRect(x + 1, y + 2, 6, 2);
+    ctx.fillStyle = ready ? '#eb4e28' : '#536070';
+    ctx.fillRect(x + 7, y + 2, 2, 2);
+    ctx.fillRect(x, y + 1, 2, 4);
+  }
+
+  function drawHudIconVortex(ctx, x, y, active) {
+    ctx.fillStyle = active ? '#f2c349' : '#66b8cc';
+    ctx.fillRect(x + 1, y, 3, 1);
+    ctx.fillRect(x + 4, y + 1, 1, 3);
+    ctx.fillRect(x + 1, y + 4, 3, 1);
+    ctx.fillRect(x, y + 1, 1, 3);
+    ctx.fillStyle = active ? '#fff4b8' : '#a8e6f5';
+    ctx.fillRect(x + 2, y + 2, 1, 1);
+  }
+
+  function renderPixelHud(ctx) {
+    const pad = 5;
+
+    // 1) TOP-LEFT: Ultra-Compact Translucent Aviation Strip (never crowds foreground art!)
+    const tlW = 104;
+    const tlH = 26;
+    drawPixelPanel(ctx, pad, pad, tlW, tlH, '#dfa43b');
+
+    drawHudIconGunship(ctx, pad + 4, pad + 4);
+    const hpRatio = clamp(player.hp / player.maxHp, 0, 1);
+    const pips = 12;
+    const filledPips = Math.ceil(hpRatio * pips);
+    ctx.fillStyle = '#090e17';
+    ctx.fillRect(pad + 15, pad + 4, pips * 5 + 1, 6);
+    for (let i = 0; i < pips; i++) {
+      const bx = pad + 16 + i * 5;
+      const by = pad + 5;
+      if (i < filledPips) {
+        ctx.fillStyle = hpRatio > 0.5 ? '#52d47e' : hpRatio > 0.25 ? '#f0b63c' : '#eb4a2c';
+        ctx.fillRect(bx, by, 4, 4);
+        ctx.fillStyle = hpRatio > 0.5 ? '#b4f7c8' : hpRatio > 0.25 ? '#ffe896' : '#ff9878';
+        ctx.fillRect(bx, by, 4, 1);
+      } else {
+        ctx.fillStyle = '#1e2a3d';
+        ctx.fillRect(bx, by + 1, 4, 2);
+      }
+    }
+    drawPixelText(ctx, String(Math.ceil(player.hp)), pad + tlW - 4, pad + 5, '#f4eedc', 'right');
+
+    // Slim Thruster gauge + Sector + Altitude on one tight row
+    drawHudIconThruster(ctx, pad + 5, pad + 12);
+    const bstW = 46;
+    const bstFill = Math.round(clamp(player.boost / player.maxBoost, 0, 1) * bstW);
+    ctx.fillStyle = '#090e17';
+    ctx.fillRect(pad + 15, pad + 13, bstW + 2, 4);
+    ctx.fillStyle = '#1b283b';
+    ctx.fillRect(pad + 16, pad + 14, bstW, 2);
+    if (bstFill > 0) {
+      ctx.fillStyle = '#42bcd4';
+      ctx.fillRect(pad + 16, pad + 14, bstFill, 2);
+      ctx.fillStyle = '#c4f8ff';
+      ctx.fillRect(pad + 16, pad + 14, bstFill, 1);
+    }
+    drawPixelText(ctx, `${Math.round(player.alt)}M`, pad + tlW - 4, pad + 12, '#c4d6e6', 'right');
+
+    const modeTag = player.hoverMode ? 'VTX' : 'FLY';
+    const modeCol = player.hoverMode ? '#ffd659' : '#7ae0f2';
+    drawPixelText(ctx, modeTag, pad + 5, pad + 19, modeCol);
+    drawPixelText(ctx, getZoneCode(player.x, player.y), pad + tlW - 4, pad + 19, '#b8c6d4', 'right');
+
+    // 2) TOP-CENTER: Only show during active Combat Waves or Alerts (ZERO debug FREE FLIGHT pill!)
+    if (mode === 'playing') {
+      const tcLabel = `W${String(wave).padStart(2, '0')} // ${enemies.length + waveSpawnQueue.length + tanks.length}`;
+      const tcW = Math.max(54, measurePixelText(tcLabel) + 14);
+      const tcX = Math.round((viewW - tcW) * 0.5);
+      drawPixelPanel(ctx, tcX, pad, tcW, 12, '#e6542c');
+      drawPixelText(ctx, tcLabel, Math.round(viewW * 0.5), pad + 4, '#f4eedc', 'center');
     }
 
     if (bossActive && bossActive.hp > 0) {
-      const pct = clamp((bossActive.hp / bossActive.maxHp) * 100, 0, 100);
-      ui.bossFill.style.width = `${pct}%`;
-      ui.bossHpText.textContent = `${Math.ceil(pct)}%`;
+      const bw = 136;
+      const bx = Math.round((viewW - bw) * 0.5);
+      const by = pad + 15;
+      drawPixelPanel(ctx, bx, by, bw, 12, '#e64925');
+      const bp = clamp(bossActive.hp / bossActive.maxHp, 0, 1);
+      ctx.fillStyle = '#120d14';
+      ctx.fillRect(bx + 5, by + 4, bw - 10, 4);
+      ctx.fillStyle = '#e64728';
+      ctx.fillRect(bx + 6, by + 5, Math.round((bw - 12) * bp), 2);
+      ctx.fillStyle = '#ffbf47';
+      ctx.fillRect(bx + 6, by + 5, Math.round((bw - 12) * bp), 1);
     }
 
-    ui.hudScore.textContent = String(score).padStart(6, '0');
-    ui.hudCombo.textContent = `×${combo.toFixed(1)}`;
-    ui.comboBadge.className = `combo-badge ${combo >= 3 ? 'hot' : ''}`;
-    ui.comboFill.style.width = `${clamp((comboTimer / 5.0) * 100, 0, 100)}%`;
+    if (announceTimer > 0 && announceText) {
+      const aw = Math.min(viewW - 24, measurePixelText(announceText) + 16);
+      const ax = Math.round((viewW - aw) * 0.5);
+      const ay = pad + (bossActive ? 31 : mode === 'playing' ? 16 : 4);
+      drawPixelPanel(ctx, ax, ay, aw, 12, '#f2c349');
+      drawPixelText(ctx, announceText, Math.round(viewW * 0.5), ay + 4, '#fff1c4', 'center');
+    }
 
-    ui.hudLevel.textContent = `武装 LV.${level}`;
-    ui.xpFill.style.width = `${clamp((xp / xpNeeded) * 100, 0, 100)}%`;
+    // 3) TOP-RIGHT: Compact Score, Combo & Level Counter
+    const trW = 72;
+    const trH = 21;
+    const trX = viewW - pad - trW;
+    drawPixelPanel(ctx, trX, pad, trW, trH, '#dfa43b');
+    drawPixelText(ctx, String(score).padStart(6, '0'), trX + trW - 4, pad + 4, '#fff4d4', 'right');
+    drawPixelText(ctx, `LV.${level}`, trX + 4, pad + 11, '#72d8e6');
+    drawPixelText(
+      ctx,
+      `X${combo.toFixed(1)}`,
+      trX + trW - 4,
+      pad + 11,
+      combo >= 3 ? '#ff7c40' : '#f2c349',
+      'right'
+    );
+    const xpW = trW - 8;
+    const xpFill = Math.round(clamp(xp / xpNeeded, 0, 1) * xpW);
+    ctx.fillStyle = '#090e17';
+    ctx.fillRect(trX + 4, pad + 17, xpW, 2);
+    if (xpFill > 0) {
+      ctx.fillStyle = '#5cd6e6';
+      ctx.fillRect(trX + 4, pad + 17, xpFill, 2);
+    }
+
+    // 4) BOTTOM-LEFT: Sleek Compact 3-Bay Weapon Strip with Miniature Weapon Silhouettes
+    const blW = 104;
+    const blH = 18;
+    const blY = viewH - pad - blH;
+    drawPixelPanel(ctx, pad, blY, blW, blH, '#6b7b91');
+
+    ctx.fillStyle = '#111927';
+    ctx.fillRect(pad + 4, blY + 3, 29, 12);
+    drawHudIconGatling(ctx, pad + 6, blY + 6);
+    drawPixelText(ctx, `${player.upgrades.gatling}`, pad + 21, blY + 6, '#f4eedc');
+
+    const mCap = 4 + (player.upgrades.missile - 1) * 2;
+    const mReady = player.missileCd <= 0;
+    ctx.fillStyle = '#111927';
+    ctx.fillRect(pad + 36, blY + 3, 35, 12);
+    drawHudIconMissile(ctx, pad + 38, blY + 5, mReady);
+    drawPixelText(
+      ctx,
+      lockedTargets.length > 0 ? `X${lockedTargets.length}` : `X${mCap}`,
+      pad + 50,
+      blY + 5,
+      mReady ? '#ffcf5c' : '#8090a2'
+    );
+    const cdPct = player.missileCd > 0 ? 1 - player.missileCd / player.missileMaxCd : 1;
+    ctx.fillStyle = '#080c14';
+    ctx.fillRect(pad + 38, blY + 12, 31, 2);
+    ctx.fillStyle = mReady ? '#eb5528' : '#4a6880';
+    ctx.fillRect(pad + 39, blY + 12, Math.round(29 * clamp(cdPct, 0, 1)), 1);
+
+    ctx.fillStyle = player.hoverMode ? '#332814' : '#111927';
+    ctx.fillRect(pad + 74, blY + 3, 26, 12);
+    drawHudIconVortex(ctx, pad + 76, blY + 6, player.hoverMode);
+    drawPixelText(ctx, player.hoverMode ? 'VTX' : 'FLY', pad + 84, blY + 6, player.hoverMode ? '#ffd659' : '#7ae0f2');
+
+    // 5) BOTTOM-RIGHT: Organic Floating Sky-Continent Tactical Radar!
+    const mapW = 64;
+    const mapH = 54;
+    const radW = mapW + 6;
+    const radH = mapH + 6;
+    const radX = viewW - pad - radW;
+    const radY = viewH - pad - radH;
+    drawPixelPanel(ctx, radX, radY, radW, radH, '#dfa43b');
+
+    const mx0 = radX + 3;
+    const my0 = radY + 3;
+    ctx.drawImage(world.minimapCanvas, 0, 0, 148, 128, mx0, my0, mapW, mapH);
+
+    ctx.fillStyle = 'rgba(130, 215, 235, 0.14)';
+    ctx.fillRect(mx0 + (mapW >> 1), my0, 1, mapH);
+    ctx.fillRect(mx0, my0 + (mapH >> 1), mapW, 1);
+
+    const sx = mapW / WORLD_W;
+    const sy = mapH / WORLD_H;
+
+    ctx.fillStyle = '#f2be49';
+    ctx.fillRect(mx0 + Math.round(world.helipad.x * sx) - 1, my0 + Math.round(world.helipad.y * sy) - 1, 2, 2);
+
+    ctx.fillStyle = '#f5d470';
+    for (let i = 0; i < tanks.length; i++) {
+      ctx.fillRect(mx0 + Math.round(tanks[i].x * sx) - 1, my0 + Math.round(tanks[i].y * sy) - 1, 2, 2);
+    }
+    ctx.fillStyle = '#ff8a3d';
+    for (let i = 0; i < turrets.length; i++) {
+      ctx.fillRect(mx0 + Math.round(turrets[i].x * sx), my0 + Math.round(turrets[i].y * sy), 2, 2);
+    }
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      ctx.fillStyle = e.type === 'boss' && Math.sin(time * 10) > 0 ? '#ffd866' : '#ff4d30';
+      const sz = e.type === 'boss' ? 3 : 2;
+      ctx.fillRect(mx0 + Math.round(e.x * sx) - 1, my0 + Math.round(e.y * sy) - 1, sz, sz);
+    }
+    const vx = mx0 + Math.round(cam.x * sx);
+    const vy = my0 + Math.round(cam.y * sy);
+    const vw = Math.max(4, Math.round(viewW * sx));
+    const vh = Math.max(4, Math.round(viewH * sy));
+    ctx.fillStyle = 'rgba(255, 250, 232, 0.72)';
+    ctx.fillRect(vx, vy, vw, 1);
+    ctx.fillRect(vx, vy + vh - 1, vw, 1);
+    ctx.fillRect(vx, vy, 1, vh);
+    ctx.fillRect(vx + vw - 1, vy, 1, vh);
+
+    const ppx = mx0 + Math.round(player.x * sx);
+    const ppy = my0 + Math.round(player.y * sy);
+    ctx.fillStyle = '#0c1320';
+    ctx.fillRect(ppx - 2, ppy - 2, 4, 4);
+    ctx.fillStyle = '#7ef5ff';
+    ctx.fillRect(ppx - 1, ppy - 1, 2, 2);
+  }
+
+  /* ------------------------------------------------------------------------
+     HUD DOM SYNC (kept as no-op when native pixel HUD is active)
+     ------------------------------------------------------------------------ */
+  function updateHudDom() {
+    // Native 1:1 pixel-art HUD renders directly inside renderPixelHud(ctx).
   }
 
   function startSortie(targetMode) {
@@ -2464,9 +3050,9 @@
     ui.gameoverOverlay.classList.add('hidden');
     ui.pauseOverlay.classList.add('hidden');
     ui.upgradeOverlay.classList.add('hidden');
-    ui.hud.classList.remove('hidden');
-    ui.hudBottom.classList.remove('hidden');
-    announce('双涵道倾转旋翼启动 · 满功率起飞', 1.5);
+    ui.hud.classList.add('hidden');
+    ui.hudBottom.classList.add('hidden');
+    announce('TWIN DUCTED ROTORS // LAUNCHING', 1.6);
   }
 
   function togglePause() {
@@ -2516,7 +3102,7 @@
         addFloatText(
           player.x,
           player.y - 38,
-          player.hoverMode ? '低空双风眼悬停' : '高空巡航姿态',
+          player.hoverMode ? 'VORTEX HOVER' : 'CRUISE MODE',
           player.hoverMode ? '#ffd260' : '#75f2ff'
         );
       }
@@ -2559,22 +3145,167 @@
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // Expose tiny inspection helper on window for QA teleportation testing if needed
-  window.__GALE_DEBUG__ = {
-    teleport(x, y, hover = true) {
-      player.x = x;
-      player.y = y;
-      player.vx = 0;
-      player.vy = 0;
-      player.hoverMode = hover;
-      player.alt = hover ? 10 : 28;
-      cam.x = clamp(x - viewW * 0.5, 0, WORLD_W - viewW);
-      cam.y = clamp(y - viewH * 0.5, 0, WORLD_H - viewH);
-    },
-    getState() {
-      return { mode, x: player.x, y: player.y, alt: player.alt, hover: player.hoverMode, zone: world.getZoneName(player.x, player.y), grassCount: world.grassCount, tanks: tanks.length, ripples: world.waterRipples.length };
-    },
-  };
+  // Clean optional ?qa= live showcase parameter for visual inspection of each biome & effect
+  const qaParam = new URLSearchParams(window.location.search).get('qa');
+  let qaExplosionTimer = 0;
+  function initQaShowcase(scene) {
+    resetWorldRun();
+    ui.titleOverlay.classList.add('hidden');
+    ui.hud.classList.add('hidden');
+    ui.hudBottom.classList.add('hidden');
+    mode = 'freeflight';
+    player.rpm = 1.0;
+
+    if (scene === 'grass') {
+      player.x = 742;
+      player.y = 1022;
+      player.angle = -Math.PI * 0.16;
+      player.hoverMode = true;
+      player.alt = 13;
+      const vs = getPlayerRotorVortices();
+      for (let k = 0; k < 34; k++) {
+        const v = vs[k & 1];
+        const a = k * 0.82 + (k & 1) * 1.4;
+        const r = 14 + (k % 7) * 5;
+        particles.push({
+          kind: 'spark',
+          x: v.x + Math.cos(a) * r,
+          y: v.y + Math.sin(a) * r,
+          alt: 4 + (k % 5) * 2,
+          vx: -Math.sin(a) * v.dir * 38 + Math.cos(a) * 12,
+          vy: Math.cos(a) * v.dir * 38 + Math.sin(a) * 12,
+          vz: 8,
+          size: k % 3 === 0 ? 2 : 1,
+          color: k % 2 === 0 ? '#f7b2c8' : '#b8dc54',
+          life: 0.55 + (k % 4) * 0.12,
+          maxLife: 0.9,
+          drag: 0.96,
+        });
+      }
+      mouse.sx = viewW * 0.68;
+      mouse.sy = viewH * 0.42;
+    } else if (scene === 'water') {
+      // Positioned DEAD-CENTER over the translucent pebble-bed turquoise river!
+      const ry = 1036;
+      player.x = world._meadowRiverX(ry);
+      player.y = ry;
+      player.angle = -Math.PI * 0.32;
+      player.hoverMode = true;
+      player.alt = 13;
+      mouse.sx = viewW * 0.64;
+      mouse.sy = viewH * 0.36;
+    } else if (scene === 'snow') {
+      // Gallery-grade Snow Valley armored assault with curved tread-lugged tracks & cratered blast zone!
+      player.x = 786;
+      player.y = 556;
+      player.angle = -Math.PI * 0.78;
+      player.hoverMode = true;
+      player.alt = 20;
+
+      // Carve organic curved S-turn tank trenches leading right up to the intact tank & wreck!
+      for (let step = 0; step < 96; step++) {
+        const t1 = step / 96;
+        const x1 = 492 + step * 2.02;
+        const y1 = 552 - Math.sin(t1 * Math.PI * 1.1) * 22 - t1 * 26;
+        const ang1 = Math.atan2(-Math.cos(t1 * Math.PI * 1.1) * 22 * Math.PI * 1.1 - 26, 96 * 2.02);
+        world.stampTreadTrack(x1, y1, ang1);
+      }
+      for (let step = 0; step < 78; step++) {
+        const t2 = step / 78;
+        const x2 = 495 + step * 2.08;
+        const y2 = 494 - Math.sin(t2 * Math.PI * 0.9) * 16 - t2 * 18;
+        const ang2 = Math.atan2(-Math.cos(t2 * Math.PI * 0.9) * 16 * Math.PI * 0.9 - 18, 78 * 2.08);
+        world.stampTreadTrack(x2, y2, ang2);
+      }
+
+      // Pre-seed swirling snow-powder mist clouds cleanly beneath both rotors!
+      const vs = getPlayerRotorVortices();
+      for (let k = 0; k < 16; k++) {
+        const v = vs[k & 1];
+        const a = (k * Math.PI * 2) / 8 + (k & 1) * 0.6;
+        const r = 13 + (k % 3) * 7;
+        particles.push({
+          kind: 'snowPuff',
+          variant: k % 3,
+          maxStage: k % 2 === 0 ? 2 : 1,
+          x: v.x + Math.cos(a) * r,
+          y: v.y + Math.sin(a) * r * 0.88,
+          alt: 2 + (k % 3) * 2,
+          vx: (Math.cos(a) * 0.6 - Math.sin(a) * v.dir * 0.9) * 28,
+          vy: (Math.sin(a) * 0.6 + Math.cos(a) * v.dir * 0.9) * 28,
+          vz: 7,
+          life: 0.48 + (k % 4) * 0.12,
+          maxLife: 0.88,
+          drag: 0.94,
+        });
+      }
+
+      // Intact detailed MBT Tank cleanly separated from aircraft & fireball!
+      tanks.push({
+        type: 'tank',
+        x: 684,
+        y: 524,
+        angle: -0.09,
+        turretAngle: 0.34,
+        route: TANK_ROUTES[0],
+        wpIdx: 1,
+        speed: 9,
+        hp: 100,
+        maxHp: 100,
+        fireCd: 9,
+        trackTimer: 0,
+        hitFlash: 0,
+        radius: 17,
+        scoreVal: 320,
+        xpVal: 42,
+      });
+
+      // Destroyed smoking tank wreck with smooth curling soot->ash smoke plume (ZERO two-tone seam!)
+      wrecks.push({ x: 576, y: 534, angle: -0.15, smokeTimer: 0, life: 99 });
+      world.stampScorchCrater(576, 534, 21);
+      for (let s = 0; s < 15; s++) {
+        const tFrac = s / 15;
+        const curveX = Math.sin(tFrac * Math.PI * 1.8) * 14;
+        particles.push({
+          kind: 'smokePlume',
+          soot: s < 5,
+          warm: false,
+          seed: s * 0.9,
+          variant: s % 3,
+          maxStage: s < 4 ? 2 : 3,
+          x: 574 - s * 4.5 + curveX,
+          y: 534 - s * 3.8,
+          alt: 10 + s * 5.2,
+          vx: -20,
+          vy: -12,
+          vz: 20,
+          life: 1.65 - tFrac * 1.18,
+          maxLife: 1.65,
+          drag: 0.985,
+        });
+      }
+
+      // Stamp jagged charred crater AFTER tracks so explosion visibly blasts right through the snow ruts!
+      world.stampScorchCrater(656, 476, 28);
+      spawnExplosion(656, 476, 6, 1.8, true);
+      qaExplosionTimer = 1.55;
+      mouse.sx = viewW * 0.43;
+      mouse.sy = viewH * 0.56;
+    } else if (scene === 'citadel') {
+      player.x = 565;
+      player.y = 1320;
+      player.angle = -Math.PI * 0.2;
+      player.hoverMode = false;
+      player.alt = 24;
+      mouse.sx = viewW * 0.65;
+      mouse.sy = viewH * 0.42;
+    }
+    cam.x = clamp(player.x - viewW * 0.52, 0, WORLD_W - viewW);
+    cam.y = clamp(player.y - viewH * 0.52, 0, WORLD_H - viewH);
+    mouse.wx = cam.x + mouse.sx;
+    mouse.wy = cam.y + mouse.sy;
+  }
+  if (qaParam) initQaShowcase(qaParam);
 
   let lastTs = performance.now();
   let lastDt = 1 / 60;
@@ -2582,6 +3313,13 @@
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
     lastDt = dt;
+    if (qaParam === 'snow') {
+      qaExplosionTimer -= dt;
+      if (qaExplosionTimer <= 0) {
+        spawnExplosion(656, 476, 6, 1.8, true);
+        qaExplosionTimer = 1.55;
+      }
+    }
     update(dt);
     render();
     requestAnimationFrame(frame);
