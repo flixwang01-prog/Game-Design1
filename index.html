@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>岚隼·天穹浮渊 | GALEFALCON: SKY-CHASM</title>
+  <meta name="description" content="纯 2D 像素切片堆叠驱动的双倾转旋翼炮艇空战游戏，驰骋于悬浮雪谷、万顷风原与古铜穹门之间。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23172438'/%3E%3Crect x='2' y='6' width='12' height='4' fill='%23df5431'/%3E%3Crect x='5' y='3' width='6' height='10' fill='%23f5ebd6'/%3E%3Crect x='6' y='5' width='4' height='3' fill='%2369e7ee'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="public/style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="岚隼·天穹浮渊 游戏主画面"></canvas>
+
+    <!-- Top Tactical HUD -->
+    <header id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-left">
+        <div class="hud-panel hull-panel">
+          <div class="panel-header">
+            <span class="callsign">GALEFALCON-IX // 岚隼</span>
+            <span id="hud-zone" class="zone-tag">风息原野</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">装甲</span>
+            <div class="bar-track hull-track">
+              <div id="hull-fill" class="bar-fill hull-fill"></div>
+            </div>
+            <span id="hull-text" class="bar-val">100/100</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">过载</span>
+            <div class="bar-track boost-track">
+              <div id="boost-fill" class="bar-fill boost-fill"></div>
+            </div>
+            <span id="alt-badge" class="mode-tag cruise">巡航 28M</span>
+          </div>
+        </div>
+
+        <div class="hud-panel weapon-strip">
+          <div class="weap-slot active" id="slot-primary">
+            <span class="weap-key">LMB</span>
+            <span class="weap-name" id="primary-name">双联机炮 Lv.1</span>
+          </div>
+          <div class="weap-slot" id="slot-missile">
+            <span class="weap-key">RMB</span>
+            <span class="weap-name" id="missile-name">蜂群导弹 ×4</span>
+            <div class="mini-cd"><div id="missile-cd-fill" class="mini-cd-fill"></div></div>
+          </div>
+          <div class="weap-slot" id="slot-rotor">
+            <span class="weap-key">Q</span>
+            <span class="weap-name" id="rotor-mode-label">悬停风眼</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="wave-banner">
+          <span class="wave-kicker">SECTOR ASSAULT</span>
+          <div class="wave-title-row">
+            <span id="hud-wave">WAVE 01</span>
+            <span class="sep">·</span>
+            <span id="hud-remaining">敌机 0</span>
+          </div>
+        </div>
+        <div id="boss-bar" class="boss-bar hidden">
+          <div class="boss-header">
+            <span id="boss-name">天穹巨鲸 // LEVIATHAN DREADNOUGHT</span>
+            <span id="boss-hp-text">100%</span>
+          </div>
+          <div class="boss-track">
+            <div id="boss-fill" class="boss-fill"></div>
+          </div>
+        </div>
+        <div id="announcement" class="announcement hidden"></div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-panel score-panel">
+          <div class="score-top">
+            <div class="score-block">
+              <span class="score-kicker">积分 SCORE</span>
+              <span id="hud-score" class="score-num">000000</span>
+            </div>
+            <div class="combo-badge" id="combo-badge">
+              <span class="combo-mult" id="hud-combo">×1.0</span>
+              <div class="combo-bar"><div id="combo-fill" class="combo-fill"></div></div>
+            </div>
+          </div>
+          <div class="xp-row">
+            <span class="xp-label" id="hud-level">武装 LV.1</span>
+            <div class="xp-track"><div id="xp-fill" class="xp-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="hud-controls-mini">
+          <button id="btn-audio" class="icon-btn" type="button" title="开关音效 (M)">🔊 音效</button>
+          <button id="btn-pause" class="icon-btn" type="button" title="暂停 (P)">⏸ 暂停</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Bottom-left quick tactical tips + Bottom-right minimap -->
+    <div id="hud-bottom" class="hud-bottom hidden">
+      <div class="tactical-hint" id="tactical-hint">
+        <span><kbd>WASD</kbd> 飞行</span>
+        <span><kbd>左键</kbd> 主炮</span>
+        <span><kbd>右键</kbd> 锁定导弹</span>
+        <span><kbd>Shift</kbd> 疾冲</span>
+        <span><kbd>Q</kbd> 低空风眼 / 巡航</span>
+      </div>
+      <div class="radar-frame">
+        <canvas id="minimap-canvas" width="148" height="128"></canvas>
+        <div class="radar-label">空域雷达 // RADAR</div>
+      </div>
+    </div>
+
+    <!-- Title Screen Overlay (Live World Running Underneath!) -->
+    <main id="title-overlay" class="overlay title-overlay">
+      <div class="title-card">
+        <div class="title-emblem">
+          <span class="emblem-line"></span>
+          <span class="emblem-code">UNIT-07 · TWIN-TILTROTOR GUNSHIP</span>
+          <span class="emblem-line"></span>
+        </div>
+        <h1 class="game-title">岚隼·天穹浮渊</h1>
+        <p class="game-subtitle">GALEFALCON : SKY-CHASM</p>
+        <p class="game-lead">
+          零 3D 引擎 · 纯 2D 像素切片堆叠倾转旋翼炮艇。起飞瞬间以双反向风眼席卷万株原野草浪，掠过冰脊霜湖、断刃云桥与古铜穹门，迎战天穹舰队。
+        </p>
+
+        <div class="landmark-pills">
+          <span>风息原野 · 万株风浪草场</span>
+          <span>冰脊霜谷 · 镜面霜湖</span>
+          <span>古铜穹门 · 巨构风轮</span>
+          <span>断刃云桥 · 万丈云渊</span>
+        </div>
+
+        <div class="title-actions">
+          <button id="btn-launch" class="primary-btn" type="button">
+            <span class="btn-icon">▶</span>
+            <span>启动双旋翼 · 起飞出击</span>
+          </button>
+          <button id="btn-freeflight" class="secondary-btn" type="button">
+            <span>自由巡航观赏模式</span>
+          </button>
+        </div>
+
+        <div class="controls-grid">
+          <div><kbd>W A S D</kbd> 盘旋飞行</div>
+          <div><kbd>鼠标</kbd> 瞄准 / 左键开火</div>
+          <div><kbd>右键 / E</kbd> 蜂群锁定导弹</div>
+          <div><kbd>Shift / Space</kbd> 岚隼疾冲</div>
+          <div><kbd>Q</kbd> 切换低空双风眼悬停</div>
+          <div><kbd>P / M</kbd> 暂停 / 静音</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Armory Upgrade Modal -->
+    <section id="upgrade-overlay" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
+      <div class="modal-card upgrade-card">
+        <div class="modal-kicker">TACTICAL ARMORY // 战地武装整备</div>
+        <h2 id="upgrade-title" class="modal-title">选择一项机体强化模块</h2>
+        <div id="upgrade-choices" class="upgrade-grid"></div>
+      </div>
+    </section>
+
+    <!-- Pause Modal -->
+    <section id="pause-overlay" class="overlay modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card compact-card">
+        <div class="modal-kicker">FLIGHT PAUSED</div>
+        <h2 class="modal-title">空域巡航已暂停</h2>
+        <div class="modal-actions">
+          <button id="btn-resume" class="primary-btn" type="button">继续出击</button>
+          <button id="btn-restart-pause" class="secondary-btn" type="button">重新起飞</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over / Debriefing Modal -->
+    <section id="gameover-overlay" class="overlay modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card compact-card">
+        <div class="modal-kicker" id="debrief-kicker">SORTIE TERMINATED</div>
+        <h2 class="modal-title" id="debrief-title">机体坠落云渊</h2>
+        <div class="debrief-stats">
+          <div class="stat-box">
+            <span class="stat-label">最终积分</span>
+            <span id="final-score" class="stat-val">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">抵达波次</span>
+            <span id="final-wave" class="stat-val">WAVE 1</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">击落敌机</span>
+            <span id="final-kills" class="stat-val">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">最高连击</span>
+            <span id="final-combo" class="stat-val">×1.0</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-retry" class="primary-btn" type="button">再次起飞出击</button>
+          <button id="btn-back-title" class="secondary-btn" type="button">返回停机坪</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="public/js/audio.js"></script>
+  <script src="public/js/sprites.js"></script>
+  <script src="public/js/world.js"></script>
+  <script src="public/js/game.js"></script>
+</body>
+</html>
