@@ -1,0 +1,12 @@
+{
+  "name": "galefalcon-sky-chasm",
+  "version": "1.0.0",
+  "description": "Pure 2D pixel-slice stacked twin-tiltrotor aerial combat game set over a grand floating alpine chasm.",
+  "scripts": {
+    "start": "node server.js",
+    "bundle": "node scripts/bundle-standalone.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
